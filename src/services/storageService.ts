@@ -308,6 +308,13 @@ class StorageService {
     }
   }
 
+  deleteComplaint(id: string) {
+    const list = this.getComplaints();
+    const updated = list.filter(c => c.id !== id);
+    localStorage.setItem(STORAGE_KEYS.COMPLAINTS, JSON.stringify(updated));
+    this.notifyChange();
+  }
+
   overrideComplaintCategory(id: string, newCategory: Complaint['category'], reason: string, userDesignation: string) {
     const list = this.getComplaints();
     const updated = list.map(c => {
