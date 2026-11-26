@@ -371,6 +371,20 @@ class StorageService {
     }
   }
 
+  updateHousehold(updatedHousehold: Household) {
+    const list = this.getHouseholds();
+    const updated = list.map(h => (h.id === updatedHousehold.id ? updatedHousehold : h));
+    localStorage.setItem(STORAGE_KEYS.HOUSEHOLDS, JSON.stringify(updated));
+    this.notifyChange();
+  }
+
+  deleteHousehold(id: string) {
+    const list = this.getHouseholds();
+    const updated = list.filter(h => h.id !== id);
+    localStorage.setItem(STORAGE_KEYS.HOUSEHOLDS, JSON.stringify(updated));
+    this.notifyChange();
+  }
+
   // Infrastructure
   getInfrastructure(): InfrastructureAsset[] {
     const saved = localStorage.getItem(STORAGE_KEYS.INFRASTRUCTURE);
