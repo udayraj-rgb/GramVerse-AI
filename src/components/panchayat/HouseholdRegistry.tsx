@@ -345,57 +345,62 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
 
       {/* Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
+        <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-300">
+          <table className="w-full text-xs text-left min-w-[920px]">
             <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100 text-[11px]">
               <tr>
-                <th className="px-5 py-3">Head of Family</th>
-                <th className="px-4 py-3">Aadhaar (Last 4)</th>
-                <th className="px-4 py-3">Family Size / Caste</th>
-                <th className="px-4 py-3">Annual Income</th>
-                <th className="px-4 py-3">Landholding</th>
-                <th className="px-4 py-3">Drinking Water</th>
-                <th className="px-4 py-3">Toilet / SBM</th>
-                <th className="px-4 py-3">Matched Schemes</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3">Citizen / Head of Family</th>
+                <th className="px-3.5 py-3">Family & Caste</th>
+                <th className="px-3.5 py-3">Income & Ration</th>
+                <th className="px-3 py-3">Landholding</th>
+                <th className="px-3 py-3">Drinking Water</th>
+                <th className="px-3 py-3">Toilet / SBM</th>
+                <th className="px-3.5 py-3">Matched Schemes</th>
+                <th className="px-3.5 py-3 text-center sticky right-0 bg-slate-50 z-20 border-l border-slate-200 shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.06)] min-w-[150px]">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-5 py-12 text-center text-slate-400">
+                  <td colSpan={8} className="px-5 py-12 text-center text-slate-400">
                     <p className="font-semibold text-slate-600">No citizen records found in {village.name}</p>
                     <p className="text-slate-400 mt-0.5">Try clearing filters or click &quot;Enroll Citizen&quot; above to add a new household record.</p>
                   </td>
                 </tr>
               ) : (
                 filtered.map(hh => (
-                  <tr key={hh.id} className="hover:bg-slate-50/70 transition">
-                    <td className="px-5 py-3.5 font-bold text-slate-900">
-                      <div>{hh.headName}</div>
-                      <span className="text-[10px] font-normal text-slate-400">ID: {hh.id}</span>
+                  <tr key={hh.id} className="hover:bg-slate-50/70 transition group">
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      <div className="font-bold text-slate-900 text-sm">{hh.headName}</div>
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono mt-0.5">
+                        <span>XXXX-XXXX-{hh.aadhaarLastFour}</span>
+                        <span>•</span>
+                        <span>ID: {hh.id}</span>
+                      </div>
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-slate-600">
-                      XXXX-XXXX-{hh.aadhaarLastFour}
+                    <td className="px-3.5 py-3 text-slate-700">
+                      <div>{hh.familySize} Members</div>
+                      <span className="font-semibold text-slate-800 text-[11px]">{hh.casteCategory}</span>
                     </td>
-                    <td className="px-4 py-3.5 text-slate-700">
-                      {hh.familySize} Members • <span className="font-semibold text-slate-800">{hh.casteCategory}</span>
+                    <td className="px-3.5 py-3 font-medium text-slate-900">
+                      <div>₹{hh.annualIncome.toLocaleString('en-IN')}/yr</div>
+                      <span className="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] text-slate-500 bg-slate-100 font-semibold uppercase">
+                        {hh.rationCardType} Card
+                      </span>
                     </td>
-                    <td className="px-4 py-3.5 font-medium text-slate-900">
-                      ₹{hh.annualIncome.toLocaleString('en-IN')}/yr
-                      <div className="text-[10px] text-slate-400 font-semibold uppercase">{hh.rationCardType} Card</div>
-                    </td>
-                    <td className="px-4 py-3.5 text-slate-700">
+                    <td className="px-3 py-3 text-slate-700">
                       {hh.landHoldingAcres > 0 ? `${hh.landHoldingAcres} Acres` : 'Landless'}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-3 py-3">
                       <span className={`inline-flex items-center gap-1 font-medium ${
                         hh.drinkingWaterSource === 'Tap Connection' ? 'text-emerald-700' : 'text-amber-700'
                       }`}>
                         <Droplets className="w-3 h-3" /> {hh.drinkingWaterSource}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-3 py-3">
                       {hh.hasSanitationToilet ? (
                         <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold text-[11px]">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Pucca Toilet
@@ -406,9 +411,9 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-wrap gap-1 max-w-xs">
-                        {hh.matchedSchemeIds.map(sid => (
+                    <td className="px-3.5 py-3">
+                      <div className="flex flex-wrap items-center gap-1 max-w-[190px]">
+                        {hh.matchedSchemeIds.slice(0, 3).map(sid => (
                           <span
                             key={sid}
                             className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200"
@@ -416,10 +421,18 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
                             {getSchemeName(sid)}
                           </span>
                         ))}
+                        {hh.matchedSchemeIds.length > 3 && (
+                          <span
+                            title={hh.matchedSchemeIds.slice(3).map(getSchemeName).join(', ')}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 cursor-help"
+                          >
+                            +{hh.matchedSchemeIds.length - 3} more
+                          </span>
+                        )}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="px-3.5 py-3 text-center sticky right-0 bg-white group-hover:bg-slate-50 z-10 border-l border-slate-100 shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap min-w-[150px]">
+                      <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(hh)}
