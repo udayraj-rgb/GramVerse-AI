@@ -201,7 +201,12 @@ export function AppContent() {
         case 'schemes':
           return <SchemeExplorer village={selectedVillage} />;
         case 'tracking':
-          return <TrackComplaints village={selectedVillage} />;
+          return (
+            <TrackComplaints
+              village={selectedVillage}
+              onNavigate={tab => setActiveTab(tab)}
+            />
+          );
         case 'chatbot':
           return <GramBotChat />;
         default:
