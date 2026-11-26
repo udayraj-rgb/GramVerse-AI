@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Village, Complaint } from '../../types';
 import { storageService } from '../../services/storageService';
 import { AiService } from '../../services/aiService';
@@ -19,7 +19,21 @@ interface DevelopmentPlannerProps {
 }
 
 export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village }) => {
-  const complaints = storageService.getComplaints().filter(c => c.status !== 'Resolved');
+  // Strictly isolate complaints to the current village
+  const [complaints, setComplaints] = useState<Complaint[]>(() =>
+    storageService.getComplaints().filter(c => c.villageId === village.id && c.status !== 'Resolved')
+  );
+
+  useEffect(() => {
+    const handleSync = () => {
+      setComplaints(
+        storageService.getComplaints().filter(c => c.villageId === village.id && c.status !== 'Resolved')
+      );
+    };
+    handleSync();
+    window.addEventListener('gramverse-storage-change', handleSync);
+    return () => window.removeEventListener('gramverse-storage-change', handleSync);
+  }, [village.id]);
 
   // Interactive sandbox state
   const [sandboxSeverity, setSandboxSeverity] = useState<number>(4);

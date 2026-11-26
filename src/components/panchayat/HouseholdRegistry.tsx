@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Household, Scheme, Village } from '../../types';
 import { storageService } from '../../services/storageService';
 import { MOCK_SCHEMES } from '../../data/mockData';
@@ -11,13 +11,26 @@ interface HouseholdRegistryProps {
 
 export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village }) => {
   const { t } = useLanguage();
-  const [households] = useState<Household[]>(storageService.getHouseholds());
+  // Strictly filter households to the current village
+  const [households, setHouseholds] = useState<Household[]>(() =>
+    storageService.getHouseholds().filter(h => h.villageId === village.id)
+  );
   const [search, setSearch] = useState('');
   const [rationFilter, setRationFilter] = useState('all');
   const [waterFilter, setWaterFilter] = useState('all');
   const [casteFilter, setCasteFilter] = useState('all');
 
+  useEffect(() => {
+    const handleSync = () => {
+      setHouseholds(storageService.getHouseholds().filter(h => h.villageId === village.id));
+    };
+    handleSync();
+    window.addEventListener('gramverse-storage-change', handleSync);
+    return () => window.removeEventListener('gramverse-storage-change', handleSync);
+  }, [village.id]);
+
   const filtered = households.filter(h => {
+    if (h.villageId && h.villageId !== village.id) return false;
     if (rationFilter !== 'all' && h.rationCardType !== rationFilter) return false;
     if (waterFilter !== 'all' && h.drinkingWaterSource !== waterFilter) return false;
     if (casteFilter !== 'all' && h.casteCategory !== casteFilter) return false;
@@ -41,14 +54,19 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
       {/* Header */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Gram Panchayat Household Registry</h2>
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
+            <h2 className="text-lg font-bold text-slate-900">Gram Panchayat Household Registry</h2>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+              {village.name} GP
+            </span>
+          </div>
           <p className="text-xs text-slate-500">
-            Socioeconomic demographic data, SECC parameters, and rule-based scheme entitlement status.
+            Socioeconomic demographic data, SECC parameters, and rule-based scheme entitlement status for <strong className="text-slate-700">{village.name}</strong>.
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-slate-500">Total Enrolled:</span>
+          <span className="text-slate-500">{village.name}:</span>
           <span className="font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
             {households.length} Households
           </span>
