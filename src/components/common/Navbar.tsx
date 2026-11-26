@@ -129,8 +129,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
-      {/* Main Navigation Row */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
+      {/* Main Navigation Row - Widened to 1600px */}
+      <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3 cursor-pointer group" onClick={() => onTabChange(currentRole === 'citizen' ? 'home' : 'dashboard')}>
             <img 

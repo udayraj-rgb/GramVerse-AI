@@ -344,20 +344,20 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden w-full">
         <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-300">
-          <table className="w-full text-xs text-left min-w-[920px]">
+          <table className="w-full text-xs text-left min-w-[1150px]">
             <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100 text-[11px]">
               <tr>
-                <th className="px-4 py-3">Citizen / Head of Family</th>
-                <th className="px-3.5 py-3">Family & Caste</th>
-                <th className="px-3.5 py-3">Income & Ration</th>
-                <th className="px-3 py-3">Landholding</th>
-                <th className="px-3 py-3">Drinking Water</th>
-                <th className="px-3 py-3">Toilet / SBM</th>
-                <th className="px-3.5 py-3">Matched Schemes</th>
-                <th className="px-3.5 py-3 text-center sticky right-0 bg-slate-50 z-20 border-l border-slate-200 shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.06)] min-w-[150px]">
-                  Actions
+                <th className="px-4 py-3 min-w-[200px]">Citizen / Head of Family</th>
+                <th className="px-3.5 py-3 min-w-[120px]">Family & Caste</th>
+                <th className="px-3.5 py-3 min-w-[130px]">Income & Ration</th>
+                <th className="px-3 py-3 min-w-[110px]">Landholding</th>
+                <th className="px-3 py-3 min-w-[130px]">Drinking Water</th>
+                <th className="px-3 py-3 min-w-[130px]">Toilet / SBM</th>
+                <th className="px-3.5 py-3 min-w-[180px]">Matched Schemes</th>
+                <th className="px-4 py-3 text-center sticky right-0 bg-slate-50 z-20 border-l border-slate-200/90 shadow-[-6px_0_12px_-3px_rgba(0,0,0,0.08)] min-w-[210px] w-[210px]">
+                  <span className="font-bold text-slate-700 tracking-wider">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -412,7 +412,7 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
                       )}
                     </td>
                     <td className="px-3.5 py-3">
-                      <div className="flex flex-wrap items-center gap-1 max-w-[190px]">
+                      <div className="flex flex-wrap items-center gap-1 max-w-[200px]">
                         {hh.matchedSchemeIds.slice(0, 3).map(sid => (
                           <span
                             key={sid}
@@ -431,24 +431,24 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
                         )}
                       </div>
                     </td>
-                    <td className="px-3.5 py-3 text-center sticky right-0 bg-white group-hover:bg-slate-50 z-10 border-l border-slate-100 shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.06)] whitespace-nowrap min-w-[150px]">
-                      <div className="flex items-center justify-center gap-1.5">
+                    <td className="px-4 py-3 text-center sticky right-0 bg-white group-hover:bg-slate-50 z-10 border-l border-slate-100 shadow-[-6px_0_12px_-3px_rgba(0,0,0,0.08)] whitespace-nowrap min-w-[210px] w-[210px]">
+                      <div className="flex items-center justify-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(hh)}
                           title={`Update details for ${hh.headName}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg shadow-2xs transition cursor-pointer"
                         >
-                          <Pencil className="w-3 h-3 text-sky-600" />
+                          <Pencil className="w-3.5 h-3.5 text-sky-600" />
                           <span>Update</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleOpenDelete(hh)}
                           title={`Delete record of ${hh.headName}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg shadow-2xs transition cursor-pointer"
                         >
-                          <Trash2 className="w-3 h-3 text-rose-600" />
+                          <Trash2 className="w-3.5 h-3.5 text-rose-600" />
                           <span>Delete</span>
                         </button>
                       </div>

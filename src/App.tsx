@@ -240,15 +240,15 @@ export function AppContent() {
         onLogout={handleLogout}
       />
 
-      {/* Main Layout Area */}
-      <div className="flex-1 flex max-w-7xl w-full mx-auto">
+      {/* Main Layout Area - Widened to 1600px with min-w-0 to prevent flex overflow */}
+      <div className="flex-1 flex max-w-[1600px] w-full mx-auto">
         <Sidebar
           currentRole={currentRole}
           activeTab={activeTab}
           onTabChange={tab => setActiveTab(tab)}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
           {renderContent()}
         </main>
       </div>
