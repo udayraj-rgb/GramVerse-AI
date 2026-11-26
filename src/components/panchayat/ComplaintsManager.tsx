@@ -15,7 +15,9 @@ import {
   ExternalLink,
   ChevronRight,
   ShieldCheck,
-  MessageSquare
+  MessageSquare,
+  Trash2,
+  X
 } from 'lucide-react';
 
 interface ComplaintsManagerProps {
@@ -32,11 +34,12 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
     storageService.getComplaints().filter(c => c.villageId === village.id)
   );
   const [filterCategory, setFilterCategory] = useState<string>('all');
-  const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterStatus, setFilterStatus] = useState<string>('active');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedComplaint, setSelectedComplaint] = useState<Complaint | null>(null);
   const [showCvModal, setShowCvModal] = useState(false);
   const [activeCvComplaint, setActiveCvComplaint] = useState<Complaint | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Status update state
   const [newRemarks, setNewRemarks] = useState('');
@@ -69,7 +72,14 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
     // Village boundary isolation guarantee:
     if (c.villageId !== village.id) return false;
     if (filterCategory !== 'all' && c.category !== filterCategory) return false;
-    if (filterStatus !== 'all' && c.status !== filterStatus) return false;
+
+    // Remove resolved complaints by default in active view
+    if (filterStatus === 'active') {
+      if (c.status === 'Resolved') return false;
+    } else if (filterStatus !== 'all' && c.status !== filterStatus) {
+      return false;
+    }
+
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return (
@@ -83,15 +93,22 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
   });
 
   const handleStatusChange = (id: string, status: ComplaintStatus) => {
+    const complaintTitle = selectedComplaint?.title || `Grievance #${id}`;
     storageService.updateComplaintStatus(id, status, newRemarks || undefined);
     setNewRemarks('');
     refreshList();
-    if (selectedComplaint && selectedComplaint.id === id) {
+
+    if (status === 'Resolved') {
+      // Remove resolved grievance from active review panel immediately
+      setSelectedComplaint(null);
+      setToastMessage(`✅ "${complaintTitle}" marked as Resolved and removed from Grievance AI Review queue!`);
+    } else if (selectedComplaint && selectedComplaint.id === id) {
       setSelectedComplaint({
         ...selectedComplaint,
         status,
         panchayatRemarks: newRemarks || selectedComplaint.panchayatRemarks
       });
+      setToastMessage(`Status updated to "${status}" for ${complaintTitle}`);
     }
   };
 
@@ -126,6 +143,19 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Toast Alert Banner */}
+      {toastMessage && (
+        <div className="p-4 rounded-xl bg-emerald-900 text-emerald-100 border border-emerald-700 flex items-center justify-between text-xs font-semibold shadow-md transition animate-in fade-in duration-150">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-300" />
+            <span>{toastMessage}</span>
+          </div>
+          <button onClick={() => setToastMessage(null)} className="text-white/70 hover:text-white p-1">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -184,13 +214,14 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
           <select
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
-            className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 font-medium text-slate-700 outline-hidden"
+            className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 font-medium text-slate-700 outline-hidden cursor-pointer"
           >
-            <option value="all">All Statuses</option>
-            <option value="Submitted">Submitted</option>
-            <option value="In Review">In Review</option>
-            <option value="Work Order">Work Order</option>
-            <option value="Resolved">Resolved</option>
+            <option value="active">Active Grievances (Excluding Resolved)</option>
+            <option value="Submitted">Submitted Only</option>
+            <option value="In Review">In Review Only</option>
+            <option value="Work Order">Work Order Issued</option>
+            <option value="Resolved">Resolved Archive</option>
+            <option value="all">Show All (Including Resolved)</option>
           </select>
         </div>
       </div>
@@ -402,23 +433,40 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
                   <button
                     type="button"
                     onClick={() => handleStatusChange(selectedComplaint.id, 'In Review')}
-                    className="p-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition"
+                    className="p-2 rounded-xl text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition cursor-pointer"
                   >
                     Mark In Review
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStatusChange(selectedComplaint.id, 'Work Order')}
-                    className="p-2 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition"
+                    className="p-2 rounded-xl text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer"
                   >
                     Issue Work Order
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStatusChange(selectedComplaint.id, 'Resolved')}
-                    className="col-span-2 p-2 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs"
+                    className="col-span-2 p-2.5 rounded-xl text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
                   >
-                    Mark Issue Resolved
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Mark Issue Resolved & Remove from Queue</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm(`Delete grievance #${selectedComplaint.id} ("${selectedComplaint.title}") permanently?`)) {
+                        const delTitle = selectedComplaint.title;
+                        storageService.deleteComplaint(selectedComplaint.id);
+                        setSelectedComplaint(null);
+                        refreshList();
+                        setToastMessage(`🗑️ Grievance "${delTitle}" permanently removed.`);
+                      }
+                    }}
+                    className="col-span-2 p-1.5 rounded-xl text-[11px] font-semibold text-rose-600 hover:text-rose-800 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer flex items-center justify-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete Grievance</span>
                   </button>
                 </div>
               </div>
