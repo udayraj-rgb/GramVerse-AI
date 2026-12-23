@@ -1,0 +1,103 @@
+"""Read-only GramBot queries for the public demo. No identity claims are accepted."""
+import asyncio
+import re
+
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import Integer, cast, func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.database.seed_data import seed_initial_data_if_empty
+from app.models import Base, Complaint, Household, Infrastructure, Village
+from app.services.portal import CONDITIONS, TYPES
+from app.services.scheme_engine import DEFAULT_SCHEMES
+from app.services.village_chat import answer, document
+
+router = APIRouter()
+_lock = asyncio.Lock()
+_factory = None
+
+
+async def records():
+    global _factory
+    async with _lock:
+        if _factory is None:
+            engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            factory = async_sessionmaker(engine, expire_on_commit=False)
+            await seed_initial_data_if_empty(factory)
+            _factory = factory
+    return _factory
+
+
+class Question(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    village: str = Field(min_length=1, max_length=100)
+    message: str = Field(min_length=1, max_length=3000, pattern=r"\S")
+    history: list[str] = Field(default_factory=list, max_length=8)
+
+
+@router.get("")
+async def health():
+    factory = await records()
+    async with factory() as db:
+        count = await db.scalar(select(func.count(Village.id)))
+    return {"service": "FastAPI", "dataset": "GramVerse demo", "villages": count}
+
+
+@router.post("")
+async def public_answer(body: Question, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    factory = await records()
+    async with factory() as db:
+        v = await db.scalar(select(Village).where(Village.name == body.village))
+        if v is None:
+            raise HTTPException(404, "Unknown village")
+        vid = str(v.id)
+        q = body.message.lower().strip()
+        if body.history and re.search(r"^(and |what about|how about|और )|\b(it|those|them)\b", q):
+            q += " " + body.history[-1][:600].lower()
+        def result(doc):
+            return dict(engine="FastAPI · Demo records", answer=doc["excerpt"],
+                        citations=[dict(doc, sourceDoc=f"GramVerse demo / {v.name} / {doc['id']}")])
+
+        if re.search(r"complaint|grievance|शिकायत|shikayat", q):
+            if not re.search(r"how many|count|कितन|kitn|total", q):
+                return Response(status_code=204)
+            query = select(func.count(Complaint.id)).where(Complaint.village_id == v.id)
+            label = "total"
+            if re.search("pending|open|unresolved|active|लंबित", q):
+                query, label = query.where(Complaint.status != "resolved"), "unresolved"
+            elif re.search("resolved|closed", q):
+                query, label = query.where(Complaint.status == "resolved"), "resolved"
+            count = await db.scalar(query)
+            return result(document("Register-" + vid, "Village complaint register",
+                                   f"{v.name} has {count} {label} complaints."))
+        if re.search(r"population|जनसंख्या|abaadi|abadi", q) and "survey" not in q:
+            return result(document("KPI-" + vid, "Village profile",
+                                   f"The baseline population of {v.name} is {v.population:,}."))
+        h = Household
+        fields = (h.water_tap_available, h.electricity_available, h.toilet_available)
+        count, residents, water, electricity, toilets = (await db.execute(
+            select(func.count(h.id), func.sum(h.family_size), *(func.sum(cast(f, Integer)) for f in fields))
+            .where(h.village_id == v.id))).one()
+        rows = (await db.execute(select(Infrastructure.id, Infrastructure.name, Infrastructure.type,
+                                        Infrastructure.condition_status)
+                                 .where(Infrastructure.village_id == v.id))).all()
+        assets = [dict(id=str(i), name=name, type=TYPES.get(kind, kind),
+                       condition=CONDITIONS.get(status, status), location={"description":v.name})
+                  for i, name, kind, status in rows]
+        view = dict(villages=[dict(id=vid, name=v.name, totalHouseholds=count,
+                                   population=residents or 0, literacyRate=v.literacy_rate)],
+                    session={"role":"citizen"}, households=[], complaints=[], notices=[],
+                    infrastructure=assets, coverage=dict(drinkingWaterSource=water or 0,
+                    hasElectricity=electricity or 0, hasSanitationToilet=toilets or 0))
+        local = answer(view, body.message, body.history, DEFAULT_SCHEMES)
+        if not local["citations"] and not re.search(
+                r"budget|बजट|households?|toilet|water|tap|sanitation|electricity|पानी|बिजली|पेयजल|सड़क|roads?|assets?|infrastructure|survey|village|गाँव", q):
+            return Response(status_code=204)
+        local["engine"] = "FastAPI · Demo records"
+        for citation in local["citations"]:
+            citation["sourceDoc"] = "GramVerse demo / " + citation["sourceDoc"]
+        return local

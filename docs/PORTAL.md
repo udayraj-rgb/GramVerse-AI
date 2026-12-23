@@ -74,7 +74,12 @@ the browser tests, set `GRAMBOT_LIVE_TEST=1` and run
 
 Set the server-side environment variable `GEMINI_API_KEY` for Production and
 redeploy. Never use a VITE prefix for secrets. Without a separate FastAPI
-deployment, the hosted demo answers record lookups from browser data. General
+deployment, the hosted site uses the read-only FastAPI function at
+`/api/village`. Each cold start builds a disposable SQLite database from the
+repository's five fictional village profiles and sample surveys. It never opens
+the developer database. It returns village statistics and public assets with
+source labels. Household names and complaint details are unavailable through this
+route. Personal complaint lookups and edits stay in the browser. General
 chat uses the public `/api/grambot` function. It sends the question and up to
 16 recent conversation messages to Gemini. Browser register answers stay local.
 The per-instance request limit is best effort. Set provider quotas before

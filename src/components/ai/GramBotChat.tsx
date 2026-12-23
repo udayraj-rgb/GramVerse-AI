@@ -138,10 +138,19 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
       if (live || link) {
         result = await storageService.streamChat({villageId:link?.villageId ?? village.id, message:query, turns, stream:true}, current.signal, progress, link?.token);
       } else {
-        result = browserAnswer(village, query, turns.filter(t => t.sender === 'user').map(t => t.text));
-        if (hosted && navigator.onLine && !result.citations.length && !/complaint|grievance #|household list/i.test(query)) {
+        const history = turns.filter(t => t.sender === 'user').map(t => t.text);
+        result = browserAnswer(village, query, history);
+        if (hosted && navigator.onLine) {
           try {
-            result = await storageService.hostedChat(query, turns, current.signal, progress);
+            const records = await storageService.villageAnswer(village.name, query, history, current.signal)
+              .catch(() => undefined);
+            current.signal.throwIfAborted();
+            if (records) result = records;
+            else if (!result.citations.length && !/complaint|grievance #|household list/i.test(query)) {
+              result = await storageService.hostedChat(query, turns, current.signal, progress);
+            } else if (records === undefined) {
+              result = {...result, notice: 'Village server unavailable. Using browser records.'};
+            }
           } catch (err) {
             current.signal.throwIfAborted();
             const notice = err instanceof PortalError && err.status === 429
@@ -151,7 +160,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
         }
       }
       if (current.signal.aborted) return;
-      const localOnly = result.private || (!live && !link && result.engine !== 'Gemini');
+      const localOnly = result.private || (!live && !link && !['Gemini', 'FastAPI · Demo records'].includes(result.engine));
       const complete = [...messages, {...userMsg, private:localOnly}, {...bot, text:result.answer,
         citations:result.citations, engine:result.engine, private:localOnly, notice:result.notice}];
       setActive(id);
@@ -194,7 +203,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
             <div className="flex items-center gap-2">
               <h3 className="font-bold text-sm tracking-wide">GramBot AI</h3>
               <span className="text-[10px] font-semibold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-400/30">
-                {connected ? "Server records" : "Browser demo"}
+                {connected ? "Server records" : hosted ? "Demo records" : "Browser demo"}
               </span>
             </div>
             <p className="text-[11px] text-emerald-100/80">
