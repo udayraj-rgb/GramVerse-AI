@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChatMessage, Village } from '../../types';
+import { PortalError } from '../../services/apiService';
 import { browserAnswer } from '../../services/browserChat';
 import { storageService } from '../../services/storageService';
 import { Bot, Send, User, Sparkles, BookOpen, Mic, Plus, History, Trash2, Volume2, Square } from 'lucide-react';
+
+const hosted = import.meta.env.PROD && location.protocol === 'https:' && !import.meta.env.VITE_API_BASE_URL;
 
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
@@ -124,17 +127,31 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
     let partial = '';
     try {
       const live = storageService.isLive();
-      const link = live ? undefined : connection ?? await storageService.connectChat(village, current.signal).catch(() => undefined);
+      const link = live || hosted ? undefined : connection ?? await storageService.connectChat(village, current.signal).catch(() => undefined);
       current.signal.throwIfAborted();
       if (link) setConnection(link);
-      const result = live || link
-        ? await storageService.streamChat({villageId:link?.villageId ?? village.id, message:query, turns, stream:true}, current.signal, delta => {
-          partial += delta;
-          if (!current.signal.aborted) setMessages([...initial, {...bot, text:partial, engine:'Gemini'}]);
-        }, link?.token)
-        : browserAnswer(village, query, turns.filter(t => t.sender === 'user').map(t => t.text));
+      const progress = (delta: string) => {
+        partial += delta;
+        if (!current.signal.aborted) setMessages([...initial, {...bot, text:partial, engine:'Gemini'}]);
+      };
+      let result;
+      if (live || link) {
+        result = await storageService.streamChat({villageId:link?.villageId ?? village.id, message:query, turns, stream:true}, current.signal, progress, link?.token);
+      } else {
+        result = browserAnswer(village, query, turns.filter(t => t.sender === 'user').map(t => t.text));
+        if (hosted && navigator.onLine && !result.citations.length && !/complaint|grievance #|household list/i.test(query)) {
+          try {
+            result = await storageService.hostedChat(query, turns, current.signal, progress);
+          } catch (err) {
+            current.signal.throwIfAborted();
+            const notice = err instanceof PortalError && err.status === 429
+              ? 'Chat limit reached. Try again in a minute.' : 'Gemini is unavailable. Using browser records.';
+            result = {...result, notice};
+          }
+        }
+      }
       if (current.signal.aborted) return;
-      const localOnly = result.private || (!live && !link);
+      const localOnly = result.private || (!live && !link && result.engine !== 'Gemini');
       const complete = [...messages, {...userMsg, private:localOnly}, {...bot, text:result.answer,
         citations:result.citations, engine:result.engine, private:localOnly, notice:result.notice}];
       setActive(id);
@@ -321,7 +338,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
       )}
 
       <div className="text-[10px] text-slate-500 px-3 pt-1">
-        {connected ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'GramBot retries the server with each message. Start the backend for Gemini. Avoid personal details.'}
+        {connected || hosted ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'GramBot retries the server with each message. Start the backend for Gemini. Avoid personal details.'}
       </div>
       {/* Input bar */}
       <form

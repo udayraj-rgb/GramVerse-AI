@@ -70,6 +70,16 @@ two-message test with your configured key, use the same Python environment as
 the browser tests, set `GRAMBOT_LIVE_TEST=1` and run
 `npm.cmd run test:e2e -- -g "live Gemini"`. Unset the flag afterward.
 
+### Vercel demo
+
+Set the server-side environment variable `GEMINI_API_KEY` for Production and
+redeploy. Never use a VITE prefix for secrets. Without a separate FastAPI
+deployment, the hosted demo answers record lookups from browser data. General
+chat uses the public `/api/grambot` function. It sends the question and up to
+16 recent conversation messages to Gemini. Browser register answers stay local.
+The per-instance request limit is best effort. Set provider quotas before
+sharing the demo widely. Test with `node --test tests/grambot.test.mjs`.
+
 ## Module 6
 
 Submit a grievance with a description, landmark, optional JPEG/PNG/WebP photo,

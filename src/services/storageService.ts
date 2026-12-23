@@ -117,6 +117,19 @@ class StorageService {
 
   async streamChat(body: unknown, signal: AbortSignal, progress: (delta: string) => void, token = this.token) {
     const res = await request('/chat', token, 'POST', body, signal);
+    return this.readChat(res, progress);
+  }
+
+  async hostedChat(message: string, turns: unknown[], signal: AbortSignal, progress: (delta: string) => void) {
+    const res = await fetch('/api/grambot', {
+      method: 'POST', signal, headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message, turns})
+    });
+    if (!res.ok) throw new PortalError(res.status, 'Hosted chat unavailable');
+    return this.readChat(res, progress);
+  }
+
+  private async readChat(res: Response, progress: (delta: string) => void) {
     if (!res.body) throw new Error('No chat stream');
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let pending = '';
