@@ -145,8 +145,17 @@ def visible_issue(c, v, details, owner):
         item.update(title=f"{item['category']} complaint #{c.id}", description="Private details",
                     citizenName="Resident", citizenPhone=None, panchayatRemarks=None,
                     citizenId="panch_" + str(v.id) if (details or {}).get("publicWork") else "private",
-                    hasPhoto=False, hasVoice=False, aiOutput=None,
+                    hasPhoto=False, hasVoice=False,
                     location=dict(lat=v.latitude, lng=v.longitude, landmark=v.name))
+        # Dashboards require classification metadata. Exclude free text and evidence.
+        prediction = item["aiOutput"]
+        item["aiOutput"] = {
+            key: prediction[key] for key in (
+                "predictedCategory", "confidence", "modelVersion", "timestamp",
+                "isOverridden", "overriddenCategory",
+            )
+        }
+        item["aiOutput"].update(reasoning="Shared category summary", cvDetections=[])
     return item
 
 

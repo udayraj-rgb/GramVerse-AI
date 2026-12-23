@@ -42,6 +42,11 @@ def test_shared_records_and_browser_ownership(monkeypatch):
     view = res.json()
     assert view["villages"][0]["sampleSize"] == 1
     assert view["complaints"][0]["category"] == "Road"
+    prediction = view["complaints"][0]["aiOutput"]
+    assert prediction["predictedCategory"]
+    assert isinstance(prediction["confidence"], (int, float))
+    assert prediction["cvDetections"] == []
+    assert "overrideReason" not in prediction and "cvAnalysisSummary" not in prediction
     assert b.delete(root + "/complaints/" + key).status_code == 403
     assert b.get(root + "/complaints/" + key + "/photo").status_code == 403
     assert b.delete(root + "/households/" + view["households"][0]["id"]).status_code == 403
