@@ -99,12 +99,12 @@ test('GramBot greets offline and reconnects on the next message', async ({page})
   await expect(page.getByText('No matching browser records.')).toHaveCount(0);
 });
 
-test('browser dashboard uses Census totals and recalculates after a local survey', async ({page}) => {
+test('browser dashboard uses 2026 projected totals and blends local surveys', async ({page}) => {
   await page.route('**/portal/demo', route => route.abort());
   await login(page, 'panchayat');
   const main = page.locator('main');
-  await expect(main).toContainText('Census 2011');
-  await expect(main).toContainText('10.8%');
+  await expect(main).toContainText('2026 Est.');
+  await expect(main).toContainText('76.5%');
   await page.evaluate(() => {
     const key = 'gramverse_households_data';
     const existing = JSON.parse(localStorage.getItem(key) || '[]');
@@ -112,9 +112,9 @@ test('browser dashboard uses Census totals and recalculates after a local survey
       villageId:'vil_kothri', drinkingWaterSource:'Tap Connection'}]));
     window.dispatchEvent(new Event('gramverse-storage-change'));
   });
-  await expect(main).toContainText('Local sample');
-  await expect(main).toContainText('100%');
-  await expect(main).toContainText('1952 households');
+  await expect(main).toContainText('1 updated surveys');
+  await expect(main).toContainText('78.6%');
+  await expect(main).toContainText('2,685 households');
 });
 
 test('mobile citizen access and browser-only fallback', async ({page}) => {

@@ -95,12 +95,23 @@ async def public_answer(body: Question, response: Response, request: Request):
         assets = [dict(id=str(i), name=name, type=TYPES.get(kind, kind),
                        condition=CONDITIONS.get(status, status), location={"description":v.name})
                   for i, name, kind, status in rows]
+        prof = await demo_profile(db, v)
+        roads = [row for row in rows if row[2] in ("road", "Road Stretches")]
+        road_idx = round(100 * sum(r[3] == "operational" for r in roads) / len(roads), 1) if roads else 75.0
+        prior = 10
+        w_pct = round((prof["tapWater2026"] * prior + (100 * (water or 0) / count) * count) / (prior + count), 1) if count else prof["tapWater2026"]
+        e_pct = round((prof["electricity2026"] * prior + (100 * (electricity or 0) / count) * count) / (prior + count), 1) if count else prof["electricity2026"]
+        s_pct = round((prof["sanitation2026"] * prior + (100 * (toilets or 0) / count) * count) / (prior + count), 1) if count else prof["sanitation2026"]
+        dev_idx = round((w_pct + e_pct + s_pct + road_idx) / 4, 1)
         view = dict(villages=[dict(id=vid, name=v.name, totalHouseholds=count,
-                                   population=residents or 0, literacyRate=v.literacy_rate)],
+                                   population=residents or 0, literacyRate=v.literacy_rate,
+                                   waterCoveragePct=w_pct, electricityCoveragePct=e_pct,
+                                   sanitationCoveragePct=s_pct, roadQualityIndex=road_idx,
+                                   developmentIndex=dev_idx)],
                     session={"role":"citizen"}, households=[], complaints=[], notices=[],
                     infrastructure=assets, coverage=dict(drinkingWaterSource=water or 0,
                     hasElectricity=electricity or 0, hasSanitationToilet=toilets or 0))
-        view["demo_profile"] = await demo_profile(db, v)
+        view["demo_profile"] = prof
         view["public_records"] = dict(surveyedHouseholds=count, surveyedResidents=residents,
                                       householdsWithService=view["coverage"], assets=assets)
         if specific:

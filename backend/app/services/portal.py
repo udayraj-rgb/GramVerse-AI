@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import raiseload, joinedload
 from app.models import Complaint, Household, Infrastructure
 from app.models.portal import ComplaintDetails, HouseholdDetails, Notice
+from app.services.village_profile import CENSUS, baseline as census_baseline
 
 STATUSES = {"submitted": "Submitted", "under_review": "In Review",
             "work_order": "Work Order", "resolved": "Resolved", "in_progress": "Work Order"}
@@ -81,13 +82,54 @@ def issue(c, v, details):
 
 def metrics(v, households, assets, issues):
     count = len(households)
+    roads = [a for a in assets if a.type in ("road", "Road Stretches")]
+    if roads:
+        quality = round(100 * sum(a.condition_status == "operational" for a in roads) / len(roads))
+    elif v.name in CENSUS:
+        road_loss = sum(
+            ((d or {}).get("severity", 3)) * 5
+            for c, d in issues
+            if c.status != "resolved" and (c.official_override_category or c.ai_category or "Road") == "Road"
+            and not (d or {}).get("publicWork")
+        ) if issues and isinstance(issues[0], tuple) else 0
+        quality = max(0, 75 - road_loss)
+    else:
+        quality = 0
+
+    resolved = sum((c[0] if isinstance(c, tuple) else c).status == "resolved" for c in issues)
+
+    if v.name in CENSUS:
+        base = census_baseline(v.name)
+        prior = 10
+        sample_pcts = [
+            100 * sum(bool(getattr(h, field)) for h in households) / count if count else 0
+            for field in ("water_tap_available", "electricity_available", "toilet_available")
+        ]
+        base_pcts = [base["tapWater2026"], base["electricity2026"], base["sanitation2026"]]
+        water, electricity, sanitation = [
+            round((bp * prior + sp * count) / (prior + count), 1) if count else bp
+            for bp, sp in zip(base_pcts, sample_pcts)
+        ]
+        scores = [water, electricity, sanitation, quality]
+        return dict(
+            id=str(v.id), name=v.name, block=v.block, district=v.district, state=v.state,
+            censusCode=base["censusCode"], censusName=base["censusName"],
+            population=base["population2026"], population2011=base["baselinePopulation"],
+            literacyRate=base["literacy2026"], totalHouseholds=base["households2026"],
+            totalHouseholds2011=base["censusHouseholds"], projectionYear=2026,
+            sampleSize=count, roadCount=len(roads),
+            waterCoveragePct=water, electricityCoveragePct=electricity,
+            sanitationCoveragePct=sanitation, roadQualityIndex=quality,
+            developmentIndex=round(sum(scores) / len(scores), 1),
+            activeComplaints=len(issues) - resolved, resolvedComplaints=resolved,
+            budgetAllocatedLakhs=0, budgetUtilizedLakhs=0,
+            center=[v.latitude or 0, v.longitude or 0]
+        )
+
     water, electricity, sanitation = [
         round(100 * sum(bool(getattr(h, field)) for h in households) / count, 1) if count else 0
         for field in ("water_tap_available", "electricity_available", "toilet_available")]
-    roads = [a for a in assets if a.type in ("road", "Road Stretches")]
-    quality = round(100 * sum(a.condition_status == "operational" for a in roads) / len(roads)) if roads else 0
     scores = [water, electricity, sanitation] + ([quality] if roads else [])
-    resolved = sum(c.status == "resolved" for c in issues)
     return dict(id=str(v.id), name=v.name, block=v.block, district=v.district, state=v.state,
                 population=sum(h.family_size for h in households) if count else 0,
                 literacyRate=v.literacy_rate, totalHouseholds=count, waterCoveragePct=water,

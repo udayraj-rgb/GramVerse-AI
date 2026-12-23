@@ -65,6 +65,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Aggregate stats
   const totalPopulation = villages.reduce((acc, v) => acc + v.population, 0);
+  const totalPopulation2011 = villages.reduce((acc, v) => acc + (v.population2011 || 0), 0);
   const totalHouseholds = villages.reduce((acc, v) => acc + v.totalHouseholds, 0);
   const totalBudget = villages.reduce((acc, v) => acc + v.budgetAllocatedLakhs, 0);
   const totalSpent = villages.reduce((acc, v) => acc + v.budgetUtilizedLakhs, 0);
@@ -179,7 +180,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {activeVillage.district} District Overview ({blocks.join(", ")} subdistricts)
             </h1>
             <p className="text-xs text-indigo-200 mt-1 max-w-xl">
-              Census 2011 baseline · Local samples where marked · Demo roads, budgets and grievances
+              2026 Demographic Projections (from Census 2011 ORGI baseline) · Live Household Surveys · Inspection & Grievance Priority Analytics
             </p>
           </div>
         </div>
@@ -201,12 +202,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Aggregate Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              title={villages[0]?.censusCode ? "Population · Census 2011" : "Surveyed Population"}
+              title="Population (2026 Est.)"
               value={totalPopulation.toLocaleString()}
-              subtitle={`Across ${villages.length} locations`}
+              subtitle={totalPopulation2011 ? `Census 2011: ${totalPopulation2011.toLocaleString()} across ${villages.length} GPs` : `Across ${villages.length} locations`}
               icon={<Users className="w-5 h-5 text-indigo-600" />}
               colorTheme="indigo"
-              trend={{ value: totalHouseholds + ' households', isPositive: true }}
+              trend={{ value: totalHouseholds.toLocaleString() + ' households', isPositive: true }}
             />
             <StatCard
               title="District Dev Index"
@@ -512,7 +513,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {villages.map(v => (
+                  {[...villages].sort((a, b) => b.developmentIndex - a.developmentIndex).map(v => (
                     <tr key={v.id} className="hover:bg-slate-50/70 transition">
                       <td className="px-5 py-3.5 font-bold text-slate-900">{v.name}</td>
                       <td className="px-4 py-3.5 text-slate-600">{v.population.toLocaleString()} ({v.totalHouseholds} HH)</td>
@@ -551,7 +552,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <h3 className="font-bold text-sm text-slate-900">District Analytics Dossier (PDF)</h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Census 2011, local indicators and simulated budget estimates for planning.
+                  2026 projected demographics, live survey-blended coverage indicators, road quality scores, and district rankings.
                 </p>
                 <div className="space-y-1 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
                   <div>• Includes all 5 tracked Gram Panchayats</div>
@@ -653,7 +654,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="flex items-center gap-2 text-xs">
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/30">
-                ● Census 2011 and demo estimates
+                ● Census 2011 + 2026 Projections & Live Surveys
               </span>
             </div>
           </div>

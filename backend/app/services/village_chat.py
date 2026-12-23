@@ -87,23 +87,30 @@ def answer(view, message, history, schemes):
                     else f"Demo record mein {name} ke sarpanch ka naam nahi hai.")
         return delivery([kpi("Panchayat profile", text)])
     if profile and not match(r"survey|सर्वे|complaint|शिकायत") and match(
-            r"population|literacy|जनसंख्या|आबादी|साक्षरता|abaadi|abadi|census|जनगणना|district|block|tehsil|subdistrict|जिला|ब्लॉक|total households|how many households (?:are|in)|coverage|percentage|प्रतिशत"):
+            r"population|literacy|जनसंख्या|आबादी|साक्षरता|abaadi|abadi|census|जनगणना|district|block|tehsil|subdistrict|जिला|ब्लॉक|total households|how many households (?:are|in)|coverage|percentage|प्रतिशत|development|score|rank|विकास"):
         p = profile
-        info = (f"{p['censusName']}, {p['subdistrict']}, {p['district']} · Census 2011. "
-                f"Population {p['baselinePopulation']:,}, households {p['censusHouseholds']:,}, "
-                f"literacy (7+) {p['literacyPercent']}%. Tap water {p['tapWaterPercent']}%, "
-                f"electric lighting {p['electricLightingPercent']}%, latrine on premises {p['latrinePercent']}%.")
+        dev_score = village.get("developmentIndex")
+        road_idx = village.get("roadQualityIndex")
+        dev_note = f" Development Index: {dev_score}/100 (Road Quality {road_idx}/100)." if dev_score is not None else ""
+        info = (f"{p['censusName']}, {p['subdistrict']}, {p['district']} · 2026 Est. Population {p['population2026']:,}, "
+                f"{p['households2026']:,} households, est. literacy {p['literacy2026']}% "
+                f"(Census 2011 baseline: {p['baselinePopulation']:,} population, {p['censusHouseholds']:,} households, {p['literacyPercent']}% literacy). "
+                f"2026 Coverage: Tap water {village.get('waterCoveragePct', p['tapWater2026'])}% (2011: {p['tapWaterPercent']}%), "
+                f"electricity {village.get('electricityCoveragePct', p['electricity2026'])}% (2011: {p['electricLightingPercent']}%), "
+                f"sanitation {village.get('sanitationCoveragePct', p['sanitation2026'])}% (2011: {p['latrinePercent']}%).{dev_note}")
         if hi:
-            info = (f"जनगणना 2011 · {p['censusName']} की जनसंख्या {p['baselinePopulation']:,}, "
-                    f"परिवार {p['censusHouseholds']:,}, साक्षरता {p['literacyPercent']}%, नल का पानी {p['tapWaterPercent']}%, "
-                    f"बिजली से रोशनी {p['electricLightingPercent']}%, परिसर में शौचालय {p['latrinePercent']}%।")
+            info = (f"{p['censusName']} · 2026 अनुमानित जनसंख्या {p['population2026']:,}, परिवार {p['households2026']:,}, "
+                    f"साक्षरता {p['literacy2026']}% (जनगणना 2011: जनसंख्या {p['baselinePopulation']:,}, परिवार {p['censusHouseholds']:,})। "
+                    f"2026 कवरेज: नल जल {village.get('waterCoveragePct', p['tapWater2026'])}%, "
+                    f"बिजली {village.get('electricityCoveragePct', p['electricity2026'])}%, स्वच्छता {village.get('sanitationCoveragePct', p['sanitation2026'])}%।")
         elif roman:
-            info = (f"Census 2011 ke mutabik {p['censusName']} ki abadi {p['baselinePopulation']:,} thi. "
-                    f"Parivar {p['censusHouseholds']:,}, saksharta {p['literacyPercent']}%, nal ka pani {p['tapWaterPercent']}%, "
-                    f"bijli se roshni {p['electricLightingPercent']}%, ghar mein shauchalay {p['latrinePercent']}%.")
-        doc = document("KPI-Census-" + p["censusCode"], "Census of India 2011", info)
+            info = (f"2026 anuman ke mutabik {p['censusName']} ki abadi {p['population2026']:,} aur parivar {p['households2026']:,} hain "
+                    f"(Census 2011: abadi {p['baselinePopulation']:,}, parivar {p['censusHouseholds']:,}). "
+                    f"Coverage: nal ka pani {village.get('waterCoveragePct', p['tapWater2026'])}%, "
+                    f"bijli {village.get('electricityCoveragePct', p['electricity2026'])}%, shauchalay {village.get('sanitation2026')}%.")
+        doc = document("KPI-Census-" + p["censusCode"], "Census 2011 & 2026 Village Profile", info)
         result = delivery([doc])
-        result["citations"][0]["sourceDoc"] = f"ORGI · PCA + HL-14 · {p['censusCode']}"
+        result["citations"][0]["sourceDoc"] = f"ORGI 2011 + 2026 Est · PCA + HL-14 · {p['censusCode']}"
         return result
     if re.fullmatch(r"(hi|hey|hello|namaste|नमस्ते|हेलो|thanks|thank you)[!.? ]*", latest):
         if hi:

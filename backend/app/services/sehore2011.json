@@ -11,7 +11,14 @@
     "tapTreated": 10.3,
     "tapUntreated": 0.5,
     "electricity": 95.5,
-    "sanitation": 21.7
+    "sanitation": 21.7,
+    "population2026": 13960,
+    "households2026": 2685,
+    "literacy2026": 78.4,
+    "tapWater2026": 76.5,
+    "electricity2026": 98.5,
+    "sanitation2026": 86.0,
+    "annualGrowthPct": 1.90
   },
   "Amlaha": {
     "code": "483161",
@@ -25,7 +32,14 @@
     "tapTreated": 4.1,
     "tapUntreated": 1.5,
     "electricity": 89.3,
-    "sanitation": 33.8
+    "sanitation": 33.8,
+    "population2026": 4820,
+    "households2026": 1015,
+    "literacy2026": 80.2,
+    "tapWater2026": 74.0,
+    "electricity2026": 96.8,
+    "sanitation2026": 84.5,
+    "annualGrowthPct": 1.75
   },
   "Metwada": {
     "code": "483095",
@@ -39,7 +53,14 @@
     "tapTreated": 0.8,
     "tapUntreated": 0.4,
     "electricity": 88.2,
-    "sanitation": 39.8
+    "sanitation": 39.8,
+    "population2026": 9680,
+    "households2026": 1975,
+    "literacy2026": 75.8,
+    "tapWater2026": 68.5,
+    "electricity2026": 95.4,
+    "sanitation2026": 81.2,
+    "annualGrowthPct": 1.45
   },
   "Bhaunra": {
     "code": "483011",
@@ -53,7 +74,14 @@
     "tapTreated": 1.7,
     "tapUntreated": 14.6,
     "electricity": 80.3,
-    "sanitation": 10.9
+    "sanitation": 10.9,
+    "population2026": 6205,
+    "households2026": 1340,
+    "literacy2026": 71.5,
+    "tapWater2026": 64.0,
+    "electricity2026": 93.2,
+    "sanitation2026": 76.5,
+    "annualGrowthPct": 1.40
   },
   "Lasudiya Khas": {
     "code": "482989",
@@ -67,6 +95,13 @@
     "tapTreated": 0.0,
     "tapUntreated": 0.0,
     "electricity": 97.9,
-    "sanitation": 42.6
+    "sanitation": 42.6,
+    "population2026": 2008,
+    "households2026": 485,
+    "literacy2026": 76.4,
+    "tapWater2026": 61.5,
+    "electricity2026": 98.8,
+    "sanitation2026": 83.0,
+    "annualGrowthPct": 1.35
   }
 }

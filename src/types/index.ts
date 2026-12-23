@@ -34,12 +34,17 @@ export interface Village {
   district: string;
   state: string;
   population: number;
+  population2011?: number;
   literacyRate?: number;
+  literacyRate2011?: number;
   censusCode?: string;
   censusName?: string;
   sampleSize?: number;
   roadCount?: number;
   totalHouseholds: number;
+  totalHouseholds2011?: number;
+  projectionYear?: number;
+  annualGrowthPct?: number;
   waterCoveragePct: number;
   electricityCoveragePct: number;
   sanitationCoveragePct: number;

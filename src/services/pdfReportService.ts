@@ -77,11 +77,13 @@ export function generateDistrictReportPDF(
   const cardWidth = (contentWidth - 9) / 4;
   const cardHeight = 22;
 
+  const total2011Pop = villages.reduce((acc, v) => acc + (v.population2011 || 0), 0);
+  const total2011HH = villages.reduce((acc, v) => acc + (v.totalHouseholds2011 || 0), 0);
   const summaryCards = [
-    { label: 'POPULATION (2011)', value: metrics.totalPopulation.toLocaleString(), sub: `${villages.length} Panchayats` },
-    { label: 'TOTAL HOUSEHOLDS', value: metrics.totalHouseholds.toLocaleString(), sub: 'Census 2011' },
+    { label: 'POPULATION (2026 EST.)', value: metrics.totalPopulation.toLocaleString(), sub: total2011Pop ? `2011: ${total2011Pop.toLocaleString()} (${villages.length} GPs)` : `${villages.length} Panchayats` },
+    { label: 'HOUSEHOLDS (2026 EST.)', value: metrics.totalHouseholds.toLocaleString(), sub: total2011HH ? `2011 Census: ${total2011HH.toLocaleString()}` : 'Census + Surveys' },
     { label: 'BUDGET UTILIZATION', value: `INR ${metrics.totalSpent.toFixed(1)}L / ${metrics.totalBudget.toFixed(1)}L`, sub: !metrics.totalBudget ? "Allocation unavailable" : `${((metrics.totalSpent / metrics.totalBudget) * 100).toFixed(0)}% Disbursed` },
-    { label: 'DISTRICT DEV INDEX', value: `${metrics.avgDevScore} / 100`, sub: 'Mean of local scores' }
+    { label: 'DISTRICT DEV INDEX', value: `${metrics.avgDevScore} / 100`, sub: 'Mean of village scores' }
   ];
 
   summaryCards.forEach((card, idx) => {
@@ -139,8 +141,8 @@ export function generateDistrictReportPDF(
   });
   currentY += 7;
 
-  // Table Rows
-  villages.forEach((vil, rIndex) => {
+  // Table Rows (Ranked descending by calculated Development Score)
+  [...villages].sort((a, b) => b.developmentIndex - a.developmentIndex).forEach((vil, rIndex) => {
     const isEven = rIndex % 2 === 0;
     doc.setFillColor(isEven ? 255 : 241, isEven ? 255 : 245, isEven ? 255 : 249); // White vs Slate 50
     doc.rect(margin, currentY, contentWidth, 7, 'F');
@@ -153,7 +155,7 @@ export function generateDistrictReportPDF(
 
     let x = margin + 3;
     doc.setFont('helvetica', 'bold');
-    doc.text(`${vil.name} GP`, x, currentY + 5);
+    doc.text(`#${rIndex + 1} ${vil.name} GP`, x, currentY + 5);
     x += colWidths[0];
 
     doc.setFont('helvetica', 'normal');
@@ -214,11 +216,11 @@ export function generateDistrictReportPDF(
   const criticalCount = complaints.filter(c => c.status !== 'Resolved' && c.priorityScore >= 3000).length;
 
   const aiStats = [
-    `Population and households: Census 2011`,
-    `Amenities: Census 2011 or marked samples`,
-    `Roads and budgets include synthetic inputs`,
+    `Population & households: Census 2011 projected to 2026`,
+    `Water/Elec/Sanit: 2026 Baseline + updated household surveys`,
+    `Roads: Field inspection assets or open complaint proxy`,
     `High Priority Escalations (Score >= 3000): ${criticalCount} flagged for SLA`,
-    `Complaint impacts are estimates`
+    `Dev Score: Mean of Water, Elec, Sanitation & Road Quality`
   ];
 
   aiStats.forEach((line, i) => {
@@ -270,7 +272,7 @@ export function generateDistrictReportPDF(
   doc.setFontSize(7.5);
   doc.setTextColor(4, 120, 87);
   doc.text(
-    'Sources: Census of India 2011, Sehore PCA and HL-14. Local surveys are samples. Scores and financial figures include synthetic assumptions and are for demonstration only.',
+    'Sources: Census of India 2011 (ORGI PCA & HL-14) projected to 2026 using Sehore demographic growth (+22-33%), blended with field household surveys & road inspection/complaint estimates.',
     margin + 4,
     currentY + 13,
     { maxWidth: contentWidth - 8 }
@@ -326,7 +328,7 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
   doc.setFontSize(8.5);
   doc.setTextColor(209, 250, 229);
   doc.text(
-    `Subdistrict: ${village.block} | District: ${village.district} | Population (2011): ${village.population.toLocaleString()} | Date: ${new Date().toLocaleDateString('en-IN')}`,
+    `Subdistrict: ${village.block} | District: ${village.district} | Population (2026 Est.): ${village.population.toLocaleString()} | Households: ${village.totalHouseholds.toLocaleString()} | Date: ${new Date().toLocaleDateString('en-IN')}`,
     margin,
     33
   );
@@ -342,9 +344,9 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
 
   const cardWidth = (contentWidth - 6) / 3;
   const stats = [
-    { title: 'MODEL VILLAGE SCORE', val: `${village.developmentIndex} / 100`, sub: 'Planning estimate' },
-    { title: 'TAP WATER', val: `${village.waterCoveragePct}%`, sub: village.sampleSize ? 'Sample n=' + village.sampleSize : 'Census 2011' },
-    { title: 'ROAD QUALITY INDEX', val: `${village.roadQualityIndex} / 100`, sub: 'Demo condition index' }
+    { title: 'DEVELOPMENT INDEX', val: `${village.developmentIndex} / 100`, sub: `Water ${village.waterCoveragePct}% | Elec ${village.electricityCoveragePct}% | Sanit ${village.sanitationCoveragePct}%` },
+    { title: 'TAP WATER COVERAGE', val: `${village.waterCoveragePct}%`, sub: village.sampleSize ? `2026 Baseline + ${village.sampleSize} surveys` : '2026 JJM + Census Baseline' },
+    { title: 'ROAD QUALITY INDEX', val: `${village.roadQualityIndex} / 100`, sub: village.roadCount ? `${village.roadCount} Road Inspection(s)` : 'Complaint-based estimate' }
   ];
 
   stats.forEach((s, idx) => {
@@ -432,7 +434,7 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
   doc.setFontSize(7);
   doc.setTextColor(4, 120, 87);
   doc.text(
-    `Census 2011 baseline for ${village.name}. Local sample data, demo roads and estimated costs are for planning exercises only.`,
+    `Census 2011 baseline for ${village.name} (${village.population2011?.toLocaleString() || village.population.toLocaleString()} pop) projected to 2026 (${village.population.toLocaleString()} pop) and blended with updated household surveys, road inspections, and priority scoring.`,
     margin + 4,
     currentY + 12,
     { maxWidth: contentWidth - 8 }

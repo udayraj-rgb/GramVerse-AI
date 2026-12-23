@@ -4,40 +4,70 @@ const round = n => Math.round(n * 10) / 10;
 export const priority = (severity, people, cost) =>
   round(severity * people / Math.max(0.1, cost));
 
+// Prior representative sample size for blending 2026/Census baseline with live field surveys.
+const BASELINE_PRIOR_WEIGHT = 10;
+
 export function baseline(place) {
   const row = census[place.name];
-  return {...place, censusCode:row.code, censusName:row.censusName, block:row.subdistrict,
-    population:row.population, totalHouseholds:row.households,
-    literacyRate:round(100 * row.literate / (row.population - row.underSeven)),
-    waterCoveragePct:round(row.tapTreated + row.tapUntreated),
-    sanitationCoveragePct:row.sanitation, electricityCoveragePct:row.electricity};
+  const literacy2011 = round(100 * row.literate / (row.population - row.underSeven));
+  return {
+    ...place,
+    censusCode: row.code,
+    censusName: row.censusName,
+    block: row.subdistrict,
+    population2011: row.population,
+    totalHouseholds2011: row.households,
+    literacyRate2011: literacy2011,
+    projectionYear: 2026,
+    annualGrowthPct: row.annualGrowthPct,
+    population: row.population2026 ?? row.population,
+    totalHouseholds: row.households2026 ?? row.households,
+    literacyRate: row.literacy2026 ?? literacy2011,
+    waterCoveragePct: row.tapWater2026 ?? round(row.tapTreated + row.tapUntreated),
+    sanitationCoveragePct: row.sanitation2026 ?? row.sanitation,
+    electricityCoveragePct: row.electricity2026 ?? row.electricity,
+  };
 }
 
-// Never add survey rows to census totals. A local sample has its own denominator.
+// Blend Census/2026 village baseline with newly recorded or updated household surveys.
+function blendCoverage(basePct, sampleList, predicate) {
+  if (!sampleList.length) return basePct;
+  const samplePct = (100 * sampleList.filter(predicate).length) / sampleList.length;
+  return round((basePct * BASELINE_PRIOR_WEIGHT + samplePct * sampleList.length) / (BASELINE_PRIOR_WEIGHT + sampleList.length));
+}
+
 export function villageMetrics(place, surveys, assets, complaints) {
   const v = baseline(place);
   const here = row => row.villageId === v.id;
   const sample = surveys.filter(here);
   const issues = complaints.filter(here);
   const open = issues.filter(c => c.status !== 'Resolved');
-  const roads = assets.filter(a => here(a) && a.type === 'Road Stretches');
-  const conditions = {'Good':100, 'Needs Maintenance':50, 'Critical Repair':0};
+  const roads = assets.filter(a => here(a) && (a.type === 'Road Stretches' || a.type === 'road'));
+  const conditions = {'Good':100, 'Needs Maintenance':50, 'Critical Repair':0, 'operational':100, 'needs_repair':50, 'critical':0};
   const grades = roads.map(r => conditions[r.condition]).filter(Number.isFinite);
-  // Synthetic condition proxy only where no road inspection is available.
+  // Complaint-based road proxy only when no road inspection asset is recorded.
   const roadIssues = open.filter(c => c.category === 'Road' && !c.citizenId?.startsWith('panch_'));
   const roadQualityIndex = grades.length
     ? round(grades.reduce((a,b) => a+b, 0) / grades.length)
     : Math.max(0, 75 - roadIssues.reduce((loss,c) => loss + c.severity * 5, 0));
+
   if (sample.length) {
-    const percent = test => round(100 * sample.filter(test).length / sample.length);
-    v.waterCoveragePct = percent(h => h.drinkingWaterSource === 'Tap Connection');
-    v.electricityCoveragePct = percent(h => h.hasElectricity);
-    v.sanitationCoveragePct = percent(h => h.hasSanitationToilet);
+    v.waterCoveragePct = blendCoverage(v.waterCoveragePct, sample, h => h.drinkingWaterSource === 'Tap Connection');
+    v.electricityCoveragePct = blendCoverage(v.electricityCoveragePct, sample, h => h.hasElectricity);
+    v.sanitationCoveragePct = blendCoverage(v.sanitationCoveragePct, sample, h => h.hasSanitationToilet);
   }
+
   const developmentIndex = round((v.waterCoveragePct + v.electricityCoveragePct +
     v.sanitationCoveragePct + roadQualityIndex) / 4);
-  return {...v, sampleSize:sample.length, roadCount:grades.length, developmentIndex, roadQualityIndex,
-    activeComplaints:open.length, resolvedComplaints:issues.length - open.length};
+  return {
+    ...v,
+    sampleSize: sample.length,
+    roadCount: grades.length,
+    developmentIndex,
+    roadQualityIndex,
+    activeComplaints: open.length,
+    resolvedComplaints: issues.length - open.length,
+  };
 }
 
 // Scenario assumptions, not measurements. Explicit counts take precedence.

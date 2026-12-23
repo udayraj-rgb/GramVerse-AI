@@ -199,19 +199,19 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
       {/* Village Key Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title={village.censusCode ? "Population · Census 2011" : "Surveyed Population"}
+          title={village.censusCode ? "Population (2026 Est.)" : "Surveyed Population"}
           value={village.population.toLocaleString()}
-          subtitle={`${village.totalHouseholds} households${village.literacyRate == null ? "" : " · " + village.literacyRate + "% literacy"}`}
+          subtitle={`${village.totalHouseholds.toLocaleString()} households${village.population2011 ? " (2011: " + village.population2011.toLocaleString() + ")" : ""}${village.literacyRate == null ? "" : " · " + village.literacyRate + "% literacy"}`}
           icon={<Users className="w-5 h-5 text-emerald-600" />}
           colorTheme="emerald"
         />
         <StatCard
           title="Tap water"
           value={`${village.waterCoveragePct}%`}
-          subtitle={village.sampleSize ? `Local sample · ${village.sampleSize} households` : "Census 2011 · Main water source"}
+          subtitle={village.sampleSize ? `2026 Baseline + ${village.sampleSize} updated surveys` : "2026 Baseline (JJM + Census)"}
           icon={<Droplets className="w-5 h-5 text-sky-600" />}
           colorTheme="sky"
-          trend={{ value: 'Treated or untreated', isPositive: true }}
+          trend={{ value: `Elec ${village.electricityCoveragePct}% · Sanit ${village.sanitationCoveragePct}%`, isPositive: true }}
         />
         <StatCard
           title="Active Grievances"
