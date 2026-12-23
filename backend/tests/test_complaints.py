@@ -61,9 +61,9 @@ def test_submit_complaint_with_image_upload():
 
     img = data["images"][0]
     assert img["image_url"].startswith("/uploads/complaints/")
-    assert len(img["cv_detected_labels"]) >= 1
-    assert img["cv_detected_labels"][0]["label"] == "pothole"
-    assert img["cv_confidence"] >= 0.80
+    # The malformed fixture and its filename must never manufacture a defect.
+    assert img["cv_detected_labels"] == []
+    assert img["cv_confidence"] == 0
 
 
 def test_list_complaints():

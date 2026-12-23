@@ -39,6 +39,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: 'dashboard', label: t('nav.dashboard', 'Admin Overview'), icon: <Building2 className="w-4 h-4" /> },
           { id: 'analytics', label: t('nav.analytics', 'Village Comparison'), icon: <BarChart3 className="w-4 h-4" /> },
           { id: 'reports', label: t('nav.reports', 'Reports & Exports'), icon: <FileSpreadsheet className="w-4 h-4" /> },
+          { id: 'chatbot', label: 'GramBot AI (RAG)', icon: <Bot className="w-4 h-4" /> },
         ];
       case 'panchayat':
         return [
@@ -46,6 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           { id: 'complaints', label: t('nav.complaints', 'Grievance AI Review'), icon: <AlertCircle className="w-4 h-4" /> },
           { id: 'households', label: t('nav.registry', 'Household Registry'), icon: <Users className="w-4 h-4" /> },
           { id: 'planner', label: t('nav.planner', 'Development Planner'), icon: <Calculator className="w-4 h-4" /> },
+          { id: 'chatbot', label: 'GramBot AI (RAG)', icon: <Bot className="w-4 h-4" /> },
         ];
       case 'citizen':
         return [

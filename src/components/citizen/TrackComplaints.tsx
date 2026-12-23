@@ -233,6 +233,7 @@ export const TrackComplaints: React.FC<TrackComplaintsProps> = ({ village, onNav
                     <p className="text-xs text-slate-600 leading-relaxed">{cmp.description}</p>
                   </div>
 
+                  {cmp.voiceUrl && <audio aria-label="Your voice note" controls className="w-full" src={cmp.voiceUrl} />}
                   {/* Progress Steps Timeline */}
                   <div className="pt-2">
                     <div className="grid grid-cols-4 gap-2 text-center text-[11px] font-medium text-slate-600 relative">

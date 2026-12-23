@@ -10,7 +10,8 @@ from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import raiseload
 from app.core.security import bearer_scheme
-from app.database.session import AsyncSessionLocal, get_db
+from app.database.session import AsyncSessionLocal
+from app.core.demo import portal_db
 from app.models import User, Village
 from app.models.portal import Account, Session
 
@@ -25,7 +26,7 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-async def current_account(creds=Depends(bearer_scheme), db=Depends(get_db)):
+async def current_account(creds=Depends(bearer_scheme), db=Depends(portal_db)):
     session = await db.get(Session, digest(creds.credentials)) if creds else None
     if not session or session.expires <= time.time():
         raise HTTPException(401, "Please sign in again.")

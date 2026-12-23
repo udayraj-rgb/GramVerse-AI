@@ -49,7 +49,7 @@ export const CvInspectionModal: React.FC<CvInspectionModalProps> = ({
           <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl p-3 flex items-start gap-2 text-xs text-amber-900">
             <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div className="leading-relaxed">
-              <strong className="font-semibold">AI Assistant Advisory:</strong> Detected defect labels and confidence scores are probabilistic outputs derived from computer vision inference models. They assist field officers in preliminary triaging and are <em>not presented as confirmed legal or engineering facts</em> until certified by physical site inspection.
+              <strong className="font-semibold">AI Assistant Advisory:</strong> Scores compare candidate descriptions of the entire photo. They do not measure damage severity or establish that a defect exists. Verify the issue on site.
             </div>
           </div>
 
@@ -65,7 +65,7 @@ export const CvInspectionModal: React.FC<CvInspectionModalProps> = ({
               <div className="text-slate-400 text-xs">No image evidence uploaded</div>
             )}
 
-            {/* Simulated bounding box tag overlay */}
+            {/* Image-level prediction */}
             {imageUrl && detections.length > 0 && (
               <div className="absolute top-4 left-4 bg-indigo-900/85 backdrop-blur-md border border-indigo-400/50 text-white px-3 py-1.5 rounded-lg shadow-lg text-xs space-y-0.5">
                 <div className="flex items-center gap-1.5 font-bold">
@@ -73,7 +73,7 @@ export const CvInspectionModal: React.FC<CvInspectionModalProps> = ({
                   <span>CV Model: {detections[0].label}</span>
                 </div>
                 <div className="text-[10px] text-indigo-200">
-                  Confidence: {(detections[0].confidence * 100).toFixed(1)}% | ResNet-50 Feature Extractor
+                  Relative score: {(detections[0].confidence * 100).toFixed(1)}% | Image match
                 </div>
               </div>
             )}

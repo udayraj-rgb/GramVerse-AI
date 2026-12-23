@@ -54,6 +54,7 @@ class Issue(Record):
     severity: int = Field(ge=1, le=5)
     affectedPopulation: int = Field(ge=0)
     estimatedCostLakhs: float = Field(gt=0)
+    voiceUrl: str | None = Field(default=None, max_length=4_000_000)
     imageUrl: str | None = Field(default=None, max_length=8_000_000)
 
 

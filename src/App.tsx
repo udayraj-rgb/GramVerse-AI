@@ -100,16 +100,16 @@ export function AppContent() {
     setAuthSession(null);
   };
 
-  const handleRoleChange = (newRole: UserRole) => {
+  const handleRoleChange = async (newRole: UserRole) => {
     if (storageService.isLive()) return;
     setCurrentRole(newRole);
     storageService.setCurrentRole(newRole);
     // Switch session role smoothly
     let session: AuthSession;
-    if (newRole === 'admin') session = storageService.loginAdmin('admin.district@gramverse.gov.in');
-    else if (newRole === 'panchayat') session = storageService.loginPanchayat('PANCH-MP-001', selectedVillage.id);
-    else if (newRole === 'citizen') session = storageService.loginCitizen(selectedVillage.name, 'Rameshwar Lal Gurjar', '9823-4512-7890');
-    else session = storageService.loginSurvey('SURV-MP-8821', selectedVillage.id);
+    if (newRole === 'admin') session = await storageService.loginAdmin('admin.district@gramverse.gov.in');
+    else if (newRole === 'panchayat') session = await storageService.loginPanchayat('PANCH-MP-001', selectedVillage.id);
+    else if (newRole === 'citizen') session = await storageService.loginCitizen(selectedVillage.name, 'Rameshwar Lal Gurjar', '9823-4512-7890');
+    else session = await storageService.loginSurvey('SURV-MP-8821', selectedVillage.id);
 
     setAuthSession(session);
     if (newRole === 'citizen' || newRole === 'survey') setActiveTab('home');
@@ -148,6 +148,7 @@ export function AppContent() {
   // Render main screen
   const renderContent = () => {
     if (currentRole === 'admin') {
+      if (activeTab === 'chatbot') return <GramBotChat key={selectedVillage.id} village={selectedVillage} />;
       return (
         <AdminDashboard
           villages={storageService.getVillages()}
@@ -164,6 +165,8 @@ export function AppContent() {
 
     if (currentRole === 'panchayat') {
       switch (activeTab) {
+        case 'chatbot':
+          return <GramBotChat key={selectedVillage.id} village={selectedVillage} />;
         case 'dashboard':
           return (
             <PanchayatDashboard
@@ -223,7 +226,7 @@ export function AppContent() {
             />
           );
         case 'chatbot':
-          return <GramBotChat />;
+          return <GramBotChat key={selectedVillage.id} village={selectedVillage} />;
         default:
           return (
             <CitizenHome
@@ -262,6 +265,10 @@ export function AppContent() {
 
       {storageService.stale && <div role="status" className="bg-amber-100 text-center text-xs p-1">Connection interrupted. Showing the last confirmed records.</div>}
       {authSession.role === 'admin' && currentRole !== 'admin' && <button className="text-xs text-emerald-800 p-1" onClick={() => { setCurrentRole('admin'); setActiveTab('dashboard'); }}>Back to district dashboard</button>}
+      {currentRole !== 'survey' && <button type="button" className="md:hidden px-3 py-2 bg-emerald-50 text-emerald-900 font-semibold text-xs"
+        onClick={() => setActiveTab(activeTab === 'chatbot' ? (currentRole === 'citizen' ? 'home' : 'dashboard') : 'chatbot')}>
+        {activeTab === 'chatbot' ? 'Back to overview' : 'Ask GramBot'}
+      </button>}
       {/* Main Layout Area - Widened to 1600px with min-w-0 to prevent flex overflow */}
       <div className="flex-1 flex max-w-[1600px] w-full mx-auto">
         <Sidebar

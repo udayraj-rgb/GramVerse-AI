@@ -3,22 +3,28 @@ import { test, expect, Page } from '@playwright/test';
 const roles = { citizen: 'Citizen Seva', panchayat: 'Gram Panchayat', survey: 'Field Surveyor', admin: 'District Admin' };
 
 async function login(page: Page, role: keyof typeof roles) {
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByText(roles[role], { exact: true }).first().click();
-  await page.getByLabel('Account email').fill(role + '@example.test');
-  await page.getByLabel('Password', { exact: true }).fill(process.env.BROWSER_TEST_PASSWORD!);
+  await expect(page.getByText('Live account', {exact:true})).toHaveCount(0);
+  await page.getByText(/1-Click Demo Fill/).first().click();
   await page.locator('button[type=submit]').click();
   await expect(page.getByTitle(/Sign Out/)).toBeVisible();
 }
 
 test('citizen submits evidence, official resolves and citizen sees the result', async ({page, browser}) => {
+  test.setTimeout(120000);
   await login(page, 'citizen');
   await page.locator('aside').getByText(/Lodge/).click();
   await page.getByPlaceholder(/road near/).fill('Broken school road');
   await page.getByPlaceholder(/Explain/).fill('Pothole in the road at the school gate');
   await page.getByPlaceholder(/Middle School Gate/).fill('School gate');
+  await page.getByText('Record voice note (60s)').click();
+  await expect(page.getByText('Stop recording', {exact: true})).toBeVisible();
   await page.locator('input[type=file]').first().setInputFiles('public/favicon.png');
   await expect(page.locator('img[src^="data:image"]').first()).toBeVisible();
+  await page.getByText('Stop recording', {exact:true}).click();
+  await expect(page.getByLabel('Voice note preview')).toBeVisible();
   await page.locator('button[type=submit]').click();
   await expect(page.getByText('Broken school road').first()).toBeVisible();
   const official = await browser.newPage();
@@ -26,6 +32,8 @@ test('citizen submits evidence, official resolves and citizen sees the result', 
   await official.locator('aside').getByText(/Grievance/).click();
   await official.getByText('Broken school road').first().click();
   await expect(official.locator('img[src^="blob:"]').first()).toBeVisible();
+  await expect(official.getByLabel('Citizen voice note')).toBeVisible();
+  await expect.poll(() => official.getByLabel('Citizen voice note').evaluate((audio: HTMLAudioElement) => audio.readyState)).toBeGreaterThan(0);
   await official.getByText(/Mark Issue Resolved/).click();
   await expect(official.getByText(/marked as Resolved/)).toBeVisible();
   await official.close();
@@ -35,7 +43,7 @@ test('citizen submits evidence, official resolves and citizen sees the result', 
   await expect(page.getByText('4. Resolved').locator('..')).toHaveClass(/bg-emerald-600/);
   await page.getByTitle(/Sign Out/).click();
   await page.reload({waitUntil: 'domcontentloaded'});
-  await expect(page.getByLabel('Account email')).toBeVisible();
+  await expect(page.getByText(/1-Click Demo Fill/).first()).toBeVisible();
 });
 
 test('offline survey survives a failed retry and appears in the registry', async ({page}) => {
@@ -71,18 +79,27 @@ test('district overview, reports and local demo', async ({page}) => {
   await page.getByText('Download District PDF', {exact:true}).click();
   expect((await download).suggestedFilename()).toMatch(/pdf$/i);
   await page.getByTitle(/Sign Out/).click();
-  await page.getByText('Local demo', {exact:true}).click();
   await expect(page.locator('form').first()).toContainText('admin123');
 });
 
-test('mobile citizen and demo sign-in stay separate', async ({page}) => {
+test('mobile citizen access and browser-only fallback', async ({page}) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('**/portal/demo', route => route.abort());
   await login(page, 'citizen');
-  await expect(page.locator('main')).toContainText('Amlaha');
-  await page.getByTitle(/Sign Out/).click();
-  await page.getByText('Local demo', {exact:true}).click();
-  await page.getByText(/1-Click Demo/).first().click();
-  await page.locator('button[type=submit]').click();
   await expect(page.locator('main')).toContainText('Kothri Kalan');
   await expect(page.locator('main')).not.toContainText('Broken school road');
 });
+
+for (const role of ['admin', 'citizen', 'panchayat'] as const) {
+  test('GramBot sources and follow-up for ' + role, async ({page}) => {
+    await login(page, role);
+    await page.locator('aside').getByText(/GramBot/).click();
+    await page.getByText('How many households have tap water?').click();
+    await expect(page.getByText(/Kothri Kalan: .*surveyed households have tap water/).first()).toBeVisible();
+    await page.getByPlaceholder(/Ask GramBot/).fill('And how many lack it?');
+    await page.getByPlaceholder(/Ask GramBot/).press('Enter');
+    await expect(page.getByText(/Retrieved Knowledge Citations/)).toHaveCount(2);
+    await page.getByTitle('Reset conversation').click();
+    await expect(page.getByText(/Retrieved Knowledge Citations/)).toHaveCount(0);
+  });
+}

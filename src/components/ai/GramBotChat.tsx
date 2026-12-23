@@ -1,34 +1,44 @@
-import React, { useState } from 'react';
-import { ChatMessage, RagDocumentCitation } from '../../types';
-import { searchRagKnowledge } from '../../data/ragKnowledge';
+import React, { useState, useEffect, useRef } from 'react';
+import { ChatMessage, Village } from '../../types';
+import { browserAnswer } from '../../services/browserChat';
+import { storageService } from '../../services/storageService';
 import { Bot, Send, User, Sparkles, BookOpen, ExternalLink, Mic, RefreshCw, MessageSquare } from 'lucide-react';
 
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
     id: 'msg_01',
     sender: 'assistant',
-    text: "Namaste! I am **GramBot AI**, your village intelligence assistant grounded in official Gram Panchayat records, Jal Jeevan Mission data, and welfare scheme guidelines.\n\nHow can I assist you with village affairs, scheme eligibility, or complaint tracking today?",
-    timestamp: '10:00 AM'
+    text: "Namaste! Ask me about village services, infrastructure, schemes or complaint status. I’ll show the records I used.",
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 ];
 
 const SUGGESTED_PROMPTS = [
-  "What is our GPDP budget and funds utilization for 2024-25?",
-  "What are the eligibility rules and documents for PM-KISAN?",
-  "How many tap connections exist in Kothri Kalan under JJM?",
-  "What is the official SLA timeline for fixing a broken handpump?",
-  "What benefits are provided under PMAY-G for kutcha houses?"
+  "How many complaints are pending?",
+  "Which road is in the worst condition?",
+  "How many households have tap water?",
+  "Which documents are required for PM-KISAN?",
+  "What is the surveyed population?"
 ];
 
-export const GramBotChat: React.FC = () => {
+export const GramBotChat = ({ village }: { village: Village }) => {
+  const recognition = useRef<any>(null);
+  const revision = useRef(0);
+  const bottom = useRef<HTMLDivElement>(null);
+  const [engine, setEngine] = useState(storageService.isLive() ? 'Village records' : 'Browser records');
+  const [voiceError, setVoiceError] = useState('');
+  const [lang, setLang] = useState('en-IN');
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
 
-  const handleSend = (textToSend?: string) => {
+  useEffect(() => { bottom.current?.scrollIntoView({block: 'nearest'}); }, [messages, isTyping]);
+  useEffect(() => () => { recognition.current?.abort(); revision.current++; }, []);
+
+  const handleSend = async (textToSend?: string) => {
     const query = textToSend || inputText;
-    if (!query.trim()) return;
+    if (isTyping || !query.trim()) return;
 
     const userMsg: ChatMessage = {
       id: 'usr_' + Date.now(),
@@ -41,36 +51,39 @@ export const GramBotChat: React.FC = () => {
     setInputText('');
     setIsTyping(true);
 
-    setTimeout(() => {
-      const { answer, citations } = searchRagKnowledge(query);
-
-      const botMsg: ChatMessage = {
-        id: 'bot_' + Date.now(),
-        sender: 'assistant',
-        text: answer,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        citations
-      };
-
-      setMessages(prev => [...prev, botMsg]);
-      setIsTyping(false);
-    }, 600);
-  };
-
-  const toggleVoice = () => {
-    if (!isRecordingVoice) {
-      setIsRecordingVoice(true);
-      setTimeout(() => {
-        setIsRecordingVoice(false);
-        setInputText("What is our GPDP budget and funds utilization for 2024-25?");
-      }, 1800);
-    } else {
-      setIsRecordingVoice(false);
+    const seq = ++revision.current;
+    const history = messages.filter(m => m.sender === 'user').slice(-5).map(m => m.text);
+    try {
+      const result = storageService.isLive()
+        ? await storageService.assistant('chat', {message: query, history, villageId: village.id})
+        : browserAnswer(village, query, history);
+      if (revision.current !== seq) return;
+      setEngine(result.engine);
+      setMessages(prev => [...prev, {...userMsg, id: 'bot_' + seq, sender: 'assistant',
+        text: result.answer, citations: result.citations}]);
+    } catch {
+      if (revision.current === seq) setMessages(prev => [...prev, {...userMsg, id: 'error_' + seq,
+        sender: 'assistant', text: 'I could not reach the records. Check your connection and try again.'}]);
+    } finally {
+      if (revision.current === seq) setIsTyping(false);
     }
   };
 
+  const toggleVoice = () => {
+    if (isRecordingVoice) { recognition.current?.stop(); return; }
+    const Speech = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!Speech) { setVoiceError('Speech input unavailable in this browser. Please type your question.'); return; }
+    const mic = recognition.current = new Speech();
+    mic.lang = lang;
+    mic.onresult = (e: any) => setInputText(e.results[0][0].transcript);
+    mic.onend = () => setIsRecordingVoice(false);
+    mic.onerror = () => { setVoiceError('Could not hear you. Check microphone access and try again.'); setIsRecordingVoice(false); };
+    setVoiceError('');
+    try { mic.start(); setIsRecordingVoice(true); } catch { mic.onerror(); }
+  };
+
   return (
-    <div className="flex flex-col h-[700px] bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div className="flex flex-col h-[72dvh] md:h-[700px] bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       {/* Chat Header */}
       <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-3">
@@ -81,17 +94,17 @@ export const GramBotChat: React.FC = () => {
             <div className="flex items-center gap-2">
               <h3 className="font-bold text-sm tracking-wide">GramBot AI</h3>
               <span className="text-[10px] font-semibold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-400/30">
-                RAG Grounded
+                {storageService.isLive() ? "Village search" : "Local search"}
               </span>
             </div>
             <p className="text-[11px] text-emerald-100/80">
-              LangChain + Gemini + FAISS Village Vector Store
+              {village.name} · {engine}
             </p>
           </div>
         </div>
 
         <button
-          onClick={() => setMessages(INITIAL_MESSAGES)}
+          onClick={() => { revision.current++; setMessages(INITIAL_MESSAGES); setIsTyping(false); setInputText(""); recognition.current?.abort(); }}
           className="p-1.5 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition"
           title="Reset conversation"
         >
@@ -193,14 +206,14 @@ export const GramBotChat: React.FC = () => {
             <span>GramBot is searching village records & schemes...</span>
           </div>
         )}
+        <div ref={bottom} />
       </div>
-
-      {/* Voice Simulation Indicator */}
+      {voiceError && <p role="status" className="text-xs px-3 text-amber-800">{voiceError}</p>}
       {isRecordingVoice && (
         <div className="bg-rose-50 border-t border-rose-200 px-4 py-2 flex items-center justify-between text-xs text-rose-800 animate-pulse">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-600"></span>
-            <span>Listening in Hindi / Malvi / English... Speak your question.</span>
+            <span>Listening… Speak your question.</span>
           </div>
           <span className="font-mono text-[10px]">Recording...</span>
         </div>
@@ -214,6 +227,9 @@ export const GramBotChat: React.FC = () => {
         }}
         className="p-3 bg-white border-t border-slate-200 flex items-center gap-2"
       >
+        <select aria-label="Voice language" value={lang} onChange={e => setLang(e.target.value)} className="text-xs">
+          <option value="en-IN">EN</option><option value="hi-IN">हिंदी</option>
+        </select>
         <button
           type="button"
           onClick={toggleVoice}
@@ -222,22 +238,22 @@ export const GramBotChat: React.FC = () => {
               ? 'bg-rose-600 text-white border-rose-600 animate-bounce'
               : 'bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200 border-slate-200'
           }`}
-          title="Voice query simulation"
+          title="Speak your question"
         >
           <Mic className="w-4 h-4" />
         </button>
 
         <input
           type="text"
-          value={inputText}
+          maxLength={600} value={inputText}
           onChange={e => setInputText(e.target.value)}
-          placeholder="Ask GramBot about schemes, GPDP budget, complaints, or water status..."
-          className="flex-1 bg-slate-50 border border-slate-200 text-xs rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900"
+          placeholder="Ask GramBot about village records, schemes or complaints…"
+          className="min-w-0 flex-1 bg-slate-50 border border-slate-200 text-xs rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900"
         />
 
         <button
           type="submit"
-          disabled={!inputText.trim()}
+          disabled={isTyping || !inputText.trim()}
           className="p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white transition shadow-xs"
         >
           <Send className="w-4 h-4" />

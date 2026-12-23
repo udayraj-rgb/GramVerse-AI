@@ -15,7 +15,10 @@ from app.schemas.complaint import (
     ComplaintStatusUpdate,
     PaginatedComplaints,
 )
-from app.services.ai_classifier import classify_complaint_text, analyze_complaint_image
+from app.services.ai_classifier import classify_complaint_text
+from app.services.inference import inspect_photo
+from fastapi.concurrency import run_in_threadpool
+from PIL import UnidentifiedImageError
 
 router = APIRouter(prefix="/complaints", tags=["Citizen Complaints & Grievances"])
 
@@ -65,7 +68,14 @@ async def submit_complaint(
     # 4. Handle evidence image upload if provided
     if file and file.filename:
         file_url = await save_upload_file(file, subfolder="complaints")
-        cv_labels, cv_conf, cv_ver = analyze_complaint_image(file.filename, ai_cat)
+        await file.seek(0)
+        try:
+            analysis = await run_in_threadpool(inspect_photo, await file.read())
+            cv_labels = analysis["detections"]
+        except (UnidentifiedImageError, OSError):
+            cv_labels = []
+        cv_conf = cv_labels[0]["confidence"] if cv_labels else 0
+        cv_ver = "CLIP" if cv_labels else "manual-review"
 
         image_record = ComplaintImage(
             complaint_id=complaint.id,

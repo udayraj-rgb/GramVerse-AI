@@ -1,36 +1,77 @@
-# Shared portal data
+# Portal demo and model setup
 
-The **Live account** tab uses the FastAPI database. **Local demo** retains the original forms, samples, and role previews. Existing local demo records stay in the browser. The app does not upload them automatically.
+Select a role on the original login screen and use **1-Click Demo Fill**.
+The account selector has been removed. Use sample details and fictional evidence only.
+Demo forms do not verify identity. Anyone who can reach the development API can
+choose a demo role. Keep the demo server on a trusted local network.
 
-## Start locally
+In development, the API uses a separate `backend/portal_demo.db` SQLite file.
+A citizen demo identity is scoped by name and village. The server never receives
+the demo password or Aadhaar from the login form. The legacy authenticated portal
+API remains separate. Existing private accounts and browser demo data are not imported.
+The demo token lasts 12 hours. Signing out clears it and requests revocation.
+The shared demo endpoint is disabled outside development and automated tests.
+When the backend is unavailable at sign-in, the browser demo uses local storage
+and limited record lookup. Local-only complaints do not sync to the shared demo.
 
-Start the backend and frontend using the project launcher. The development backend creates missing tables and seeds an empty database. Development seed data is fictional. For a database managed by Alembic, back it up and run `python -m alembic upgrade head` from `backend` before deploying. The new revision follows `616c9ff8ac7a`. Do not apply the initial migration over an existing unversioned schema.
+## Install the AI runtime
 
-Use the backend environment that serves your application. List village IDs at `http://localhost:8000/api/v1/villages`. Create an account for each authorized user with a unique email. For example, from the repository root in PowerShell, run
+From the project directory, with the existing backend virtual environment, run
 
 ```powershell
 Set-Location backend
-.\venv\Scripts\python.exe -m app.core.portal_auth example@example.org "Example User" citizen 2
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m app.download_models
+Set-Location ..
+.\start.ps1
 ```
 
-Replace the example values. Enter a password of at least 12 characters at the hidden prompt. No live passwords ship with this repository. Select the matching role and enter the account email and password in the app. The role must be one of the following.
+The installer fetches pinned ONNX models from Hugging Face into the ignored
+`backend/model_cache` directory and verifies the weight checksums. The files
+total about 180 MB. Model sources are [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2)
+and [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32). Without them, text
+search uses lexical matches and photos require manual review. Set `VITE_API_BASE_URL`
+to the backend base including `/api/v1` if the frontend runs on another host.
+For a private database managed by Alembic, apply `python -m alembic upgrade head`
+from the backend environment before using the private portal API.
 
-| Role | Access |
-| --- | --- |
-| citizen | Personal grievances and photos, published village works and notices |
-| survey | Assigned village survey submission and offline retry |
-| panchayat | Assigned village registry, complaints, proposals, notices, map and reports |
-| admin | Villages sharing the assigned village's district and state |
+## Module 5
 
-A live session lasts 12 hours and survives a page refresh in the same tab. Logout clears the browser token and requests server revocation. If offline, the server session can remain valid until expiry. Disable an account by setting its user record inactive. Production deployments need HTTPS, restricted CORS, database backups and shared rate limiting across workers. The built-in login limit is per process.
+Open **GramBot AI** as a citizen, Panchayat official or district administrator.
+Admins can change the village in the header. Try “Which road is in the worst
+condition?”, “How many households have tap water?” and “And how many lack it?”
+The assistant computes counts from the selected village, searches accessible
+records with MiniLM embeddings and FAISS, and returns source IDs and excerpts.
+Household lists are restricted to officials. Citizens can check their own
+complaints and public works. The mic uses browser speech recognition in Hindi
+or English when available. The browser provider may process speech remotely.
 
-Set `VITE_API_BASE_URL` to the FastAPI base including `/api/v1` for a separate backend. Otherwise the client uses port 8000 on localhost and the same origin elsewhere. Permit the frontend origin in the backend's `ALLOWED_ORIGINS`.
+By default, answers are assembled locally. Setting `GEMINI_API_KEY` in the
+backend environment opts into sending aggregate and scheme questions and
+their matching excerpts to Gemini via a LangChain prompt. Do not put personal
+information in questions. Set `GEMINI_MODEL` to a model available to your project.
+Provider failures fall back to local excerpts. No external key is required.
+
+## Module 6
+
+Submit a grievance with a description, landmark, optional JPEG/PNG/WebP photo,
+device location and a voice note of up to 60 seconds. Browser dictation and
+recorded evidence are separate controls. Microphone and GPS need browser
+permission and HTTPS or localhost. If GPS is unavailable, the form labels the
+village center as approximate. Choose the same village in the Panchayat portal
+to review evidence, override the category and update status.
+
+The classifier fits TF-IDF and logistic regression on a small authored set of
+English, Hindi and transliterated examples. CLIP compares the actual photo
+against candidate descriptions. Scores are relative matches, not calibrated
+probabilities. The model does not locate defects or measure severity. Neither
+model has been validated on field survey data.
 
 ## What syncs
 
-The portal refreshes on writes, focus, reconnect and every 15 seconds while visible. A survey is queued locally under the signed-in user ID before upload. The server saves the survey and its linked record in a single transaction. The stable submission ID makes retries safe. Only a matching acknowledgement removes the queued item. Use the same browser and account to resume pending work. Local storage contains the pending survey fields, so use trusted devices and avoid clearing site data until uploads finish. Starting a new live session requires connectivity.
+The portal refreshes on writes, focus, reconnect and every 15 seconds while visible. A survey is queued locally under the signed-in user ID before upload. The server saves the survey and its linked record in a single transaction. The stable submission ID makes retries safe. Only a matching acknowledgement removes the queued item. Use the same browser and account to resume pending work. Local storage contains the pending survey fields, so use trusted devices and avoid clearing site data until uploads finish. Starting a shared session requires connectivity.
 
-Population is the sum of enrolled household sizes. Coverage uses enrolled households as the denominator. Literacy is the village's stored baseline. The development score averages water, sanitation and electricity coverage plus the share of operational roads when roads exist. Budget allocations are unavailable in the live schema. Survey coordinates use the village center when device location is unavailable. Complaint photos are re-encoded as JPEG and stored in the database with authenticated retrieval. AI previews remain simulations.
+Population is the sum of enrolled household sizes. Coverage uses enrolled households as the denominator. Literacy is the village's stored baseline. The development score averages water, sanitation and electricity coverage plus the share of operational roads when roads exist. Budget allocations are unavailable in the database schema. Survey coordinates use the village center when device location is unavailable. Complaint photos are re-encoded as JPEG and stored in the database with authenticated retrieval. Voice notes are stored in a separate database table with the same access checks.
 
 ## Verify from the repository root
 

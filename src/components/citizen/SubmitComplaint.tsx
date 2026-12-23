@@ -1,3 +1,4 @@
+import { VoiceNote } from './VoiceNote';
 import React, { useState, useEffect, useRef } from 'react';
 import { Complaint, ComplaintCategory, Village } from '../../types';
 import { storageService } from '../../services/storageService';
@@ -90,6 +91,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
   const [nlpPrediction, setNlpPrediction] = useState<{
     predictedCategory: ComplaintCategory;
     confidence: number;
+    modelVersion?: string;
     reasoning: string;
   } | null>(null);
 
@@ -101,35 +103,51 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
   const cameraStream = useRef<MediaStream | null>(null);
 
   // Live CV detection state
+  const [voiceUrl, setVoiceUrl] = useState<string>();
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [visionHint, setVisionHint] = useState('');
+  const manual = useRef(false);
   const [cvDetections, setCvDetections] = useState<any[]>([]);
   const [cvSummary, setCvSummary] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successSubmitted, setSuccessSubmitted] = useState<Complaint | null>(null);
 
-  // Live NLP categorization and language detection when user types or speaks description (debounced)
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const text = description.trim();
-      if (text.length > 5) {
-        const pred = AiService.classifyComplaintNLP(text);
-        setNlpPrediction(pred);
-        setSelectedCategory(pred.predictedCategory);
-
-        // Auto detect Indian language from text
-        const detectedCode = detectIndianLanguageFromText(text);
-        const match = SUPPORTED_LANGUAGES.find(l => l.code === detectedCode);
-        if (match) {
-          setDetectedLanguage(`${match.nativeName} (${match.name})`);
-        }
-      } else {
-        setNlpPrediction(null);
-        setDetectedLanguage(null);
+    let active = true;
+    const timer = setTimeout(async () => {
+      const text = (title + ' ' + description).trim();
+      if (text.length < 4) { setNlpPrediction(null); setDetectedLanguage(null); return; }
+      const match = SUPPORTED_LANGUAGES.find(l => l.code === detectIndianLanguageFromText(text));
+      if (match) setDetectedLanguage(match.nativeName + ' (' + match.name + ')');
+      let pred;
+      try {
+        pred = await storageService.assistant('classify', { text });
+      } catch {
+        pred = {...AiService.classifyComplaintNLP(text), reasoning: 'Browser keyword match. Verify before submitting.'};
       }
-    }, 250);
+      if (!active) return;
+      setNlpPrediction(pred.predictedCategory ? pred : null);
+      if (!manual.current && pred.predictedCategory) setSelectedCategory(pred.predictedCategory);
+    }, 320);
+    return () => { active = false; clearTimeout(timer); };
+  }, [title, description]);
 
-    return () => clearTimeout(timer);
-  }, [description]);
+  useEffect(() => {
+    let active = true;
+    setCvDetections([]);
+    setVisionHint('');
+    setCvSummary('');
+    if (!imageUrl?.startsWith('data:')) return;
+    setCvSummary('Checking photo…');
+    storageService.assistant('vision', {imageUrl}).then(result => {
+      if (!active) return;
+      setCvDetections(result.detections);
+      setVisionHint(result.category || '');
+      setCvSummary(result.summary);
+    }).catch(() => { if (active) setCvSummary('Image analysis unavailable. Please check the category manually.'); });
+    return () => { active = false; };
+  }, [imageUrl]);
 
   // Stop Voice Speech Recognition cleanly and immediately
   const stopVoiceRecording = () => {
@@ -378,13 +396,14 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
   // Photo capture and upload handlers
   const handleImageFile = (file: File) => {
     if (!file) return;
+    if (file.size > 5900000 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
+      window.alert('Select a JPEG, PNG or WebP photo under 5.9 MB.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = e => {
       const dataUrl = e.target?.result as string;
       setImageUrl(dataUrl);
-      const cvResult = AiService.analyzeImageCV(selectedCategory);
-      setCvDetections(cvResult.detections);
-      setCvSummary(cvResult.summary);
     };
     reader.readAsDataURL(file);
   };
@@ -431,9 +450,6 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       setImageUrl(dataUrl);
-      const cvResult = AiService.analyzeImageCV(selectedCategory);
-      setCvDetections(cvResult.detections);
-      setCvSummary(cvResult.summary);
     }
     closeLiveCamera();
   };
@@ -463,9 +479,6 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
       setTitle(sample.title);
       setLandmark('Near Ward 2, ' + village.name);
     }
-    const cvResult = AiService.analyzeImageCV(sample.categoryHint);
-    setCvDetections(cvResult.detections);
-    setCvSummary(cvResult.summary);
   };
 
   const captureBrowserGps = () => {
@@ -491,15 +504,30 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
     }
   };
 
+  useEffect(() => {
+    if (storageService.isLive() && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(pos => {
+        setGpsLocation({lat: pos.coords.latitude, lng: pos.coords.longitude});
+        setGpsCaptured(true);
+      }, () => {}, {timeout: 8000, enableHighAccuracy: true});
+    }
+  }, [village.id]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !description.trim()) return;
+    if (isSubmitting || voiceBusy || !title.trim() || !description.trim()) return;
 
     setIsSubmitting(true);
 
-    const finalCategory = selectedCategory;
-    const nlpFinal = nlpPrediction || AiService.classifyComplaintNLP(description);
-    const cvFinal = cvDetections.length > 0 ? cvDetections : AiService.analyzeImageCV(finalCategory).detections;
+    let nlpFinal = nlpPrediction || AiService.classifyComplaintNLP(description);
+    if (storageService.isLive()) {
+      try {
+        const prediction = await storageService.assistant('classify', {text: title + ' ' + description});
+        if (prediction.predictedCategory) nlpFinal = prediction;
+      } catch { /* Keep the visible suggestion if the model is unavailable. */ }
+    }
+    const finalCategory = manual.current ? selectedCategory : nlpFinal.predictedCategory || selectedCategory;
+    const cvFinal = cvDetections;
 
     // Severity & Population estimation for priority calculation
     const severity = finalCategory === 'Water' ? 5 : finalCategory === 'Road' ? 4 : 3;
@@ -508,7 +536,8 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
     const { score } = AiService.calculatePriorityScore(severity, pop, cost);
 
     const newComplaint: Complaint = {
-      id: 'cmp_' + Date.now().toString().slice(-4),
+      id: 'cmp_' + Date.now().toString(),
+      voiceUrl,
       citizenId: storageService.getAuthSession()?.user.id || 'usr_citizen_01',
       citizenName: storageService.getAuthSession()?.user.name || 'Rameshwar Lal Gurjar',
       citizenPhone: '+91 97850 77889',
@@ -527,18 +556,18 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
         lng: gpsLocation.lng,
         landmark: landmark || `Ward 3, ${village.name}`
       },
-      imageUrl: storageService.isLive() ? (imageUrl.startsWith('data:') ? imageUrl : undefined) : imageUrl || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&auto=format&fit=crop&q=80',
+      imageUrl: imageUrl || undefined,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       aiOutput: {
         predictedCategory: nlpFinal.predictedCategory,
         confidence: nlpFinal.confidence,
         reasoning: nlpFinal.reasoning,
-        modelVersion: 'TF-IDF-LogReg-v1.4',
+        modelVersion: nlpPrediction?.modelVersion || 'Browser keywords',
         timestamp: new Date().toISOString(),
         isOverridden: false,
         cvDetections: cvFinal,
-        cvAnalysisSummary: cvSummary || 'Visual feature extraction completed.'
+        cvAnalysisSummary: cvSummary || 'No model result.'
       }
     };
 
@@ -546,6 +575,8 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
       if (await storageService.addComplaint(newComplaint) === false) return;
       setSuccessSubmitted(newComplaint);
       onSubmitted(newComplaint);
+    } catch {
+      window.alert('Unable to save locally. Reduce attachment size and retry.');
     } finally { setIsSubmitting(false); }
   };
 
@@ -814,7 +845,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
               </label>
               <select
                 value={selectedCategory}
-                onChange={e => setSelectedCategory(e.target.value as ComplaintCategory)}
+                onChange={e => { manual.current = true; setSelectedCategory(e.target.value as ComplaintCategory); }}
                 className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-hidden font-medium"
               >
                 <option value="Road">Road (Potholes, culverts, street)</option>
@@ -841,6 +872,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
             </div>
           </div>
 
+          <VoiceNote value={voiceUrl} change={setVoiceUrl} onBusy={setVoiceBusy} />
           {/* Photo & GPS Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             {/* Image upload / preview with Camera & File options */}
@@ -970,6 +1002,9 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
             </div>
           </div>
 
+          {cvSummary && <p role="status" className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+            {cvSummary} {visionHint && (visionHint === selectedCategory ? 'Matches the selected category.' : 'Photo and category differ. Please check before submitting.')}
+          </p>}
           {/* Submit Action */}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
             <span className="text-[11px] text-slate-400">
@@ -977,7 +1012,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
             </span>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || voiceBusy}
               className="px-6 py-2.5 rounded-xl font-bold text-xs bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-sm flex items-center gap-2 disabled:opacity-50"
             >
               {isSubmitting ? (

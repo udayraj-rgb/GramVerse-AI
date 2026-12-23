@@ -374,6 +374,7 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
               />
 
               {/* CV Image preview */}
+              {selectedComplaint.voiceUrl && <audio aria-label="Citizen voice note" controls className="w-full" src={selectedComplaint.voiceUrl} />}
               {selectedComplaint.imageUrl && (
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">

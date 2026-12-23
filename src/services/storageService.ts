@@ -1,6 +1,5 @@
 import { Complaint, Household, InfrastructureAsset, OfflineSurveyRecord, UserRole, Village, PanchayatNotice, AuthSession } from '../types';
 import { MOCK_COMPLAINTS, MOCK_HOUSEHOLDS, MOCK_INFRASTRUCTURE, MOCK_VILLAGES } from '../data/mockData';
-import { AiService } from './aiService';
 import { portal, request, PortalError, Snapshot } from './apiService';
 
 const STORAGE_KEYS = {
@@ -60,7 +59,7 @@ class StorageService {
   private version = 0;
   private photos = new Map<string, string>();
   private syncing?: Promise<{syncedCount: number; errors: number; backendSynced: boolean}>;
-  private token = sessionStorage.getItem('gramverse.portal') || '';
+  private token = sessionStorage.getItem('gramverse.preview') || '';
   restoring = !!this.token;
   stale = false;
 
@@ -80,17 +79,31 @@ class StorageService {
 
   isLive() { return !!this.live; }
 
-  async signIn(email: string, password: string, role: UserRole) {
-    const { token } = await portal('/login', '', 'POST', { email, password, role });
-    const snapshot: Snapshot = await portal('/snapshot', token);
-    sessionStorage.setItem('gramverse.portal', token);
-    localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
-    this.token = token;
-    this.live = snapshot;
-    this.stale = false;
-    this.notifyChange();
-    void this.refresh();
-    return snapshot.session;
+  private async startPreview(session: AuthSession) {
+    try {
+      const { token } = await portal('/demo', '', 'POST', {
+        role: session.role, name: session.user.name, village: session.user.villageName || MOCK_VILLAGES[0].name
+      });
+      const snapshot: Snapshot = await portal('/snapshot', token);
+      sessionStorage.setItem('gramverse.preview', token);
+      localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+      this.token = token;
+      this.live = snapshot;
+      this.stale = false;
+      this.notifyChange();
+      void this.refresh();
+      return snapshot.session;
+    } catch {
+      // Static hosting retains the original browser-only preview.
+      if (this.live) return this.live.session;
+      this.setAuthSession(session);
+      return session;
+    }
+  }
+
+  async assistant(path: 'chat' | 'classify' | 'vision', body: unknown) {
+    if (!this.live) throw new Error('Browser preview');
+    return portal('/' + path, this.token, 'POST', body);
   }
 
   async restore() {
@@ -110,18 +123,19 @@ class StorageService {
       this.live = next;
       this.stale = false;
       for (const [id, url] of this.photos) {
-        if (!next.complaints.some(c => c.id === id && c.hasPhoto)) {
+        if (!next.complaints.some(c => (c.id === id && c.hasPhoto) || ("voice-" + c.id === id && c.hasVoice))) {
           URL.revokeObjectURL(url);
           this.photos.delete(id);
         }
       }
       for (const c of next.complaints) {
+        if (c.hasVoice) {
+          c.voiceUrl = this.photos.get('voice-' + c.id);
+          if (!c.voiceUrl) void this.loadMedia(c, version, 'voice');
+        }
         if (!c.hasPhoto) continue;
-        const preview = AiService.analyzeImageCV(c.category);
-        c.aiOutput.cvDetections = preview.detections;
-        c.aiOutput.cvAnalysisSummary = preview.summary;
         c.imageUrl = this.photos.get(c.id);
-        if (!c.imageUrl) void this.loadPhoto(c, version);
+        if (!c.imageUrl) void this.loadMedia(c, version, 'photo');
       }
       this.notifyChange();
       if (this.isOnline() && this.getOfflineQueue().length) void this.syncOfflineQueue();
@@ -135,12 +149,15 @@ class StorageService {
     }
   }
 
-  private async loadPhoto(c: Complaint, version: number) {
+  private async loadMedia(c: Complaint, version: number, kind: 'photo' | 'voice') {
     try {
-      const blob = await (await request('/complaints/' + c.id + '/photo', this.token)).blob();
+      const blob = await (await request('/complaints/' + c.id + '/' + kind, this.token)).blob();
       if (this.version !== version) return;
-      c.imageUrl = URL.createObjectURL(blob);
-      this.photos.set(c.id, c.imageUrl);
+      const url = URL.createObjectURL(blob);
+      if (kind === 'voice') c.voiceUrl = url;
+      else c.imageUrl = url;
+      this.photos.set(kind === 'voice' ? 'voice-' + c.id : c.id, url);
+      if (this.live) this.live.complaints = [...this.live.complaints];
       this.notifyChange();
     } catch { /* Retry missing evidence on the next refresh. */ }
   }
@@ -202,7 +219,7 @@ class StorageService {
 
   clearAuthSession() {
     if (this.token) void portal('/logout', this.token, 'POST').catch(() => {});
-    sessionStorage.removeItem('gramverse.portal');
+    sessionStorage.removeItem('gramverse.preview');
     this.token = '';
     this.version++;
     this.photos.forEach(url => URL.revokeObjectURL(url));
@@ -213,7 +230,7 @@ class StorageService {
     this.notifyChange();
   }
 
-  loginAdmin(email: string): AuthSession {
+  async loginAdmin(email: string): Promise<AuthSession> {
     const session: AuthSession = {
       isAuthenticated: true,
       role: 'admin',
@@ -225,11 +242,10 @@ class StorageService {
         phone: '+91 98290 11223'
       }
     };
-    this.setAuthSession(session);
-    return session;
+    return this.startPreview(session);
   }
 
-  loginPanchayat(panchId: string, villageId: string): AuthSession {
+  async loginPanchayat(panchId: string, villageId: string): Promise<AuthSession> {
     const village = this.getVillages().find(v => v.id === villageId) || this.getVillages()[0];
     const session: AuthSession = {
       isAuthenticated: true,
@@ -245,11 +261,10 @@ class StorageService {
         phone: '+91 94250 44556'
       }
     };
-    this.setAuthSession(session);
-    return session;
+    return this.startPreview(session);
   }
 
-  loginCitizen(villageName: string, citizenName: string, aadharNumber: string): AuthSession {
+  async loginCitizen(villageName: string, citizenName: string, aadharNumber: string): Promise<AuthSession> {
     const village = this.getVillages().find(v => v.name.toLowerCase() === villageName.toLowerCase()) || 
                     this.getVillages().find(v => v.id === villageName) || 
                     this.getVillages()[0];
@@ -263,7 +278,7 @@ class StorageService {
       isAuthenticated: true,
       role: 'citizen',
       user: {
-        id: `usr_citizen_${Date.now()}`,
+        id: `citizen_${village.id}_${citizenName.trim().toLowerCase()}`,
         name: citizenName.trim() || 'Rameshwar Lal Gurjar',
         email: `${(citizenName.trim() || 'citizen').toLowerCase().replace(/\s+/g, '.')}@village.in`,
         designation: `Resident & Citizen (Ward 3, ${village.name})`,
@@ -273,12 +288,11 @@ class StorageService {
         phone: '+91 97850 77889'
       }
     };
-    this.setAuthSession(session);
-    return session;
+    return this.startPreview(session);
   }
 
-  loginSurvey(employeeId: string, villageId?: string): AuthSession {
-    const village = villageId ? (this.getVillages().find(v => v.id === villageId) || this.getVillages()[0]) : this.getVillages()[0];
+  async loginSurvey(employeeId: string, villageId?: string): Promise<AuthSession> {
+    const village = MOCK_VILLAGES.find(v => v.id === villageId) || MOCK_VILLAGES[0];
     const session: AuthSession = {
       isAuthenticated: true,
       role: 'survey',
@@ -293,8 +307,7 @@ class StorageService {
         phone: '+91 96100 33445'
       }
     };
-    this.setAuthSession(session);
-    return session;
+    return this.startPreview(session);
   }
 
   // Role Management
@@ -316,6 +329,10 @@ class StorageService {
   setSelectedVillageId(id: string) {
     localStorage.setItem(STORAGE_KEYS.VILLAGE_ID, id);
     this.notifyChange();
+  }
+
+  surveyVillages() {
+    return MOCK_VILLAGES.map(v => this.live?.villages.find(row => row.name === v.name) || v);
   }
 
   getVillages(): Village[] {
@@ -484,7 +501,7 @@ class StorageService {
   }
 
   private queueKey() {
-    return this.live ? STORAGE_KEYS.OFFLINE_QUEUE + ':' + this.live.session.user.id : STORAGE_KEYS.OFFLINE_QUEUE;
+    return this.live ? STORAGE_KEYS.OFFLINE_QUEUE + ':preview:' + this.live.session.user.id : STORAGE_KEYS.OFFLINE_QUEUE;
   }
 
   syncOfflineQueue() {

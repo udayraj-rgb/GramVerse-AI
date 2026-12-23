@@ -43,10 +43,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const { language, setLanguage, languageOptions, t } = useLanguage();
   const villages = storageService.getVillages();
 
-  const [live, setLive] = useState(true);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
   // 1. Admin Form State
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -97,15 +93,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     e.preventDefault();
     setErrorMessage(null);
 
-    if (live) {
-      setBusy(true);
-      try {
-        onLoginSuccess(await storageService.signIn(email, password, activeRole));
-      } catch {
-        setErrorMessage('Could not sign in. Check your portal, account details and connection.');
-      } finally { setBusy(false); }
-      return;
-    }
     try {
       if (activeRole === 'admin') {
         if (!adminEmail.trim()) {
@@ -116,7 +103,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setErrorMessage('Please enter your administrator password.');
           return;
         }
-        const session = storageService.loginAdmin(adminEmail);
+        const session = await storageService.loginAdmin(adminEmail);
         onLoginSuccess(session);
       } else if (activeRole === 'panchayat') {
         if (!panchId.trim()) {
@@ -127,7 +114,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setErrorMessage('Please enter your Panchayat portal password.');
           return;
         }
-        const session = storageService.loginPanchayat(panchId, panchayatVillageId);
+        const session = await storageService.loginPanchayat(panchId, panchayatVillageId);
         onLoginSuccess(session);
       } else if (activeRole === 'citizen') {
         if (!citizenName.trim()) {
@@ -139,7 +126,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setErrorMessage('Aadhaar number must contain exactly 12 digits (e.g. 9823-4512-7890).');
           return;
         }
-        const session = storageService.loginCitizen(citizenVillage, citizenName, citizenAadhaar);
+        const session = await storageService.loginCitizen(citizenVillage, citizenName, citizenAadhaar);
         onLoginSuccess(session);
       } else if (activeRole === 'survey') {
         if (!surveyEmpId.trim()) {
@@ -150,7 +137,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setErrorMessage('Please enter your field surveyor password.');
           return;
         }
-        const session = storageService.loginSurvey(surveyEmpId);
+        const session = await storageService.loginSurvey(surveyEmpId);
         onLoginSuccess(session);
       }
     } catch {
@@ -258,7 +245,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <div>
             <div className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Official Authentication Gateway</span>
+              <span>Village Portal Preview</span>
             </div>
             <h1 className="text-base sm:text-lg font-black text-slate-900 tracking-tight leading-tight">
               Select Your Access Portal
@@ -266,7 +253,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </div>
           <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-500 font-medium bg-white px-2 py-1 rounded-md border border-slate-200">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>256-Bit SSL Encrypted</span>
+            <span>Demo · Use sample data only</span>
           </div>
         </div>
 
@@ -349,15 +336,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           )}
 
           <form onSubmit={handleLogin} className="space-y-3.5">
-            <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
-              {['Live account', 'Local demo'].map((label, i) => <button key={label} type="button" disabled={busy}
-                className={'flex-1 rounded-lg p-2 ' + (live === (i === 0) ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600')}
-                onClick={() => { setLive(i === 0); setErrorMessage(null); setPassword(''); }}>{label}</button>)}
-            </div>
-            {live ? <div className="space-y-3 text-xs font-semibold">
-              <label className="block">Account email<input className="mt-1 w-full rounded-xl border p-3" required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
-              <label className="block">Password<input className="mt-1 w-full rounded-xl border p-3" required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
-            </div> : <>
             {/* 1. ADMIN FORM */}
             {activeRole === 'admin' && (
               <div className="space-y-3">
@@ -654,11 +632,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </div>
             )}
 
-            </>}
             {/* Action Submit Button */}
             <div className="pt-1">
               <button
-                type="submit" disabled={busy}
+                type="submit"
                 className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-md transition flex items-center justify-center gap-2 cursor-pointer ${
                   activeRole === 'admin'
                     ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200'
@@ -688,7 +665,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <CheckCircle2 className="w-3 h-3 text-emerald-600" /> NIC Verified
             </span>
             <span className="flex items-center gap-1 font-medium text-emerald-800">
-              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Aadhaar Vault Ready
+              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Use fictional details only
             </span>
           </div>
           <div>GramVerse AI • Sehore District Implementation</div>
@@ -805,9 +782,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setShowAboutModal(false);
-                      const session = storageService.loginAdmin('admin.district@gramverse.gov.in');
+                      const session = await storageService.loginAdmin('admin.district@gramverse.gov.in');
                       onLoginSuccess(session);
                     }}
                     className="p-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-[11px] flex flex-col items-center gap-1 transition"
@@ -818,9 +795,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setShowAboutModal(false);
-                      const session = storageService.loginPanchayat('PANCH-MP-001', 'vil_kothri');
+                      const session = await storageService.loginPanchayat('PANCH-MP-001', 'vil_kothri');
                       onLoginSuccess(session);
                     }}
                     className="p-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-[11px] flex flex-col items-center gap-1 transition"
@@ -831,9 +808,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setShowAboutModal(false);
-                      const session = storageService.loginCitizen('Kothri Kalan', 'Rameshwar Lal Gurjar', '9823-4512-7890');
+                      const session = await storageService.loginCitizen('Kothri Kalan', 'Rameshwar Lal Gurjar', '9823-4512-7890');
                       onLoginSuccess(session);
                     }}
                     className="p-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-800 font-bold text-[11px] flex flex-col items-center gap-1 transition"
@@ -844,9 +821,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       setShowAboutModal(false);
-                      const session = storageService.loginSurvey('SURV-MP-8821');
+                      const session = await storageService.loginSurvey('SURV-MP-8821');
                       onLoginSuccess(session);
                     }}
                     className="p-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 font-bold text-[11px] flex flex-col items-center gap-1 transition"

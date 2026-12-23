@@ -92,6 +92,8 @@ export interface Complaint {
     landmark: string;
   };
   imageUrl?: string;
+  voiceUrl?: string;
+  hasVoice?: boolean;
   createdAt: string;
   updatedAt: string;
   aiOutput: AiPredictionMetadata;

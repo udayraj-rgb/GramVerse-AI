@@ -641,9 +641,9 @@ INITIAL_PRIORITIES = [
 ]
 
 
-async def seed_initial_data_if_empty() -> None:
+async def seed_initial_data_if_empty(factory=AsyncSessionLocal) -> None:
     """Populates the database with initial demonstration entities if villages table is empty."""
-    async with AsyncSessionLocal() as db:
+    async with factory() as db:
         v_count = await db.scalar(select(func.count(Village.id)))
         if v_count and v_count > 0:
             return

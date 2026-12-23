@@ -27,7 +27,7 @@ export const SurveyPwa: React.FC<SurveyPwaProps> = ({ village, onVillageChange }
   const isOnline = storageService.isOnline();
   const queue = storageService.getOfflineQueue();
   const pendingCount = queue.filter(q => !q.synced).length;
-  const allVillages = storageService.getVillages();
+  const allVillages = storageService.surveyVillages();
   const authSession = storageService.getAuthSession();
 
   return (
@@ -89,7 +89,9 @@ export const SurveyPwa: React.FC<SurveyPwaProps> = ({ village, onVillageChange }
             onChange={e => {
               const selected = allVillages.find(v => v.id === e.target.value);
               if (selected && onVillageChange) {
-                onVillageChange(selected);
+                if (storageService.isLive()) {
+                  if (selected.id !== village.id) void storageService.loginSurvey('', selected.id);
+                } else onVillageChange(selected);
               }
             }}
             className="text-xs font-bold text-slate-800 bg-slate-50 hover:bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 outline-none cursor-pointer shadow-2xs transition"
@@ -153,10 +155,10 @@ export const SurveyPwa: React.FC<SurveyPwaProps> = ({ village, onVillageChange }
           {/* Form Content */}
           <div className="p-5">
             {activeTab === 'household' && (
-              <HouseholdSurveyForm village={village} onSuccess={() => {}} />
+              <HouseholdSurveyForm key={village.id} village={village} onSuccess={() => {}} />
             )}
             {activeTab === 'asset' && (
-              <AssetSurveyForm village={village} onSuccess={() => {}} />
+              <AssetSurveyForm key={village.id} village={village} onSuccess={() => {}} />
             )}
             {activeTab === 'queue' && (
               <OfflineQueue onSyncComplete={() => {}} />

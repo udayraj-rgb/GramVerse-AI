@@ -198,7 +198,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </span>
               )}
             </div>
-            <div className="text-[11px] text-slate-500">{activeDesignation}</div>
+            <div className="text-[11px] text-slate-500">{activeDesignation} · {storageService.isLive() ? 'Shared demo' : 'Browser demo'}</div>
           </div>
 
           <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-xs font-bold text-slate-700 shadow-2xs">

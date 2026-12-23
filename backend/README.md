@@ -119,7 +119,7 @@ All protected endpoints require an `Authorization: Bearer <token>` header.
 
 ### Portal sessions
 
-See [live accounts and testing](../docs/PORTAL.md) for setup. The React client uses
+See [live accounts and testing](../docs/PORTAL.md) for setup. The development UI uses an isolated role preview. The React client uses
 `/api/v1/portal` and account-scoped bearer sessions. Firebase integration clients
 use a separate authentication path. The old development tokens only work in the
 isolated backend test environment. Never configure a running server with `ENV=test`.

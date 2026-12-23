@@ -34,3 +34,10 @@ class HouseholdDetails(Base):
     __tablename__ = "household_details"
     household_id: Mapped[int] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"), primary_key=True)
     data: Mapped[dict] = mapped_column(JSON)
+
+
+class VoiceNote(Base):
+    __tablename__ = "complaint_voice_notes"
+    complaint_id: Mapped[int] = mapped_column(ForeignKey("complaints.id", ondelete="CASCADE"), primary_key=True)
+    media_type: Mapped[str] = mapped_column(String(32))
+    audio: Mapped[bytes] = mapped_column(LargeBinary)

@@ -6,11 +6,12 @@ Built directly in alignment with the **GramVerse AI UI, Frontend & Backend Devel
 
 ---
 
-## Live accounts and local demo
+## Try GramBot and citizen complaints
 
-Choose **Live account** for shared data or **Local demo** for the original browser-only
-workflows. See [account provisioning, API configuration and testing](docs/PORTAL.md)
-before using live mode. Demo credentials work only in the demo.
+Use the original portal forms and **1-Click Demo Fill**. The development API
+shares a separate sample database across portal sessions. Use fictitious data.
+See [portal setup and model installation](docs/PORTAL.md) for the local AI setup,
+privacy boundaries and test commands.
 
 ## 🌟 Architecture & Key Features
 
@@ -26,9 +27,9 @@ before using live mode. Demo credentials work only in the demo.
 
 | AI Component | Purpose & Technique | UI Implementation in Frontend |
 | :--- | :--- | :--- |
-| **1. NLP Complaint Classifier** | Auto-categorizes citizen complaints into *Road, Water, Sanitation, Electricity, School, Health* | Live classification as citizen types description, confidence meter (%), token-based explanation, and authorized Panchayat override modal. |
-| **2. Computer Vision Model** | Analyzes submitted evidence photos for visible infrastructure defects (potholes, corrosion, etc.) | Interactive CV Inspector overlay with detected defect labels, confidence badges, bounding boxes, and mandatory advisory disclaimer. |
-| **3. LLM + RAG Chatbot (GramBot)** | Answers questions regarding GPDP budgets, JJM tap water coverage, and scheme SOPs | Chat interface displaying verifiable knowledge source citations (`[Source: GPDP 2024-25]`, `[Source: JJM Guidelines Section 4.2]`). |
+| **1. NLP Complaint Classifier** | Auto-categorizes citizen complaints into *Road, Water, Sanitation, Electricity, School, Health* | Multilingual TF-IDF classifier, editable suggestion and Panchayat override. |
+| **2. Computer Vision Model** | Analyzes submitted evidence photos for visible infrastructure defects (potholes, corrosion, etc.) | CLIP whole-photo suggestions, manual review for uncertain images and a category mismatch warning. |
+| **3. LLM + RAG Chatbot (GramBot)** | Answers questions regarding GPDP budgets, JJM tap water coverage, and scheme SOPs | Village-scoped record lookup, MiniLM and FAISS retrieval, source excerpts and optional Gemini summaries. |
 | **4. Rule-Based Scheme Matching** | Matches household socioeconomic profile to welfare schemes | Real-time evaluator against PM-KISAN, Jal Jeevan Mission, PMAY-G, Ayushman Bharat, MGNREGA, PM Surya Ghar, and SBM. |
 | **5. Rule-Based Prioritization** | Computes transparent priority score for civic works | Formula: `Score = (Severity [1-5] × Population Affected) ÷ Cost in Lakhs`. Includes live interactive parameter simulator. |
 

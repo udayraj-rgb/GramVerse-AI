@@ -130,3 +130,40 @@ def test_role_guards_and_public_works(accounts, monkeypatch):
                         json={"category": "Health", "reason": "Review"}).is_success
     assert snapshot(h["admin"])["complaints"][0]["aiOutput"]["overrideReason"] == "Review"
     assert client.delete(root+"/complaints/"+res.json()["id"], headers=h["admin"]).is_success
+
+
+def test_chat_scope_and_followups(accounts):
+    (a, b, _), h = accounts
+    url = root + "/chat"
+    request = dict(villageId=a, message="Which households lack toilets?")
+    assert client.post(url, headers=h["outside"], json=request).status_code == 403
+    assert client.post(url, headers=h["survey"], json=request).status_code == 403
+    assert "restricted" in client.post(url, headers=h["citizen"], json=request).json()["answer"]
+    assert client.post(url, headers=h["panchayat"], json=dict(request, villageId=b)).status_code == 403
+    result = client.post(url, headers=h["citizen"], json=dict(villageId=a, message="And the documents?",
+                         history=["What is PM-KISAN?"])).json()
+    assert "PM-KISAN" in result["answer"] and result["citations"][0]["id"] == "Scheme-PM-KISAN"
+
+
+def test_voice_permissions(accounts):
+    (a, _, _), h = accounts
+    data = dict(villageId=a, location=dict(lat=23, lng=77), title="Power", description="No electricity",
+                severity=3, affectedPopulation=22, estimatedCostLakhs=1, category="Electricity")
+    url = root + "/complaints"
+    assert client.post(url, json=dict(data, voiceUrl="data:audio/webm;base64,YWJj"), headers=h["citizen"]).status_code == 422
+    audio = bytes.fromhex("1a45dfa3") + b"test"
+    key = client.post(url, json=dict(data, voiceUrl="data:audio/webm;base64," +
+                      base64.b64encode(audio).decode()), headers=h["citizen"]).json()["id"]
+    path = url + "/" + key + "/voice"
+    assert client.get(path, headers=h["panchayat"]).content == audio
+    assert client.get(path, headers=h["outside"]).status_code == 403
+    assert client.get(path, headers=h["survey"]).status_code == 403
+    assert client.delete(url + "/" + key, headers=h["panchayat"]).is_success
+
+
+def test_demo_is_separate(accounts):
+    _, h = accounts
+    res = client.post(root+"/demo", json=dict(role="admin", village="Kothri Kalan", name="Preview"))
+    demo = {"Authorization": "Bearer " + res.json()["token"]}
+    assert snapshot(demo)["villages"][0]["district"] == "Sehore"
+    assert snapshot(h["admin"])["villages"][0]["district"] == "East"

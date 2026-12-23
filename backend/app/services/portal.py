@@ -69,12 +69,13 @@ def issue(c, v, details):
                 title=d.get("title", c.description[:80]), description=c.description,
                 category=c.official_override_category or category, status=STATUSES.get(c.status, "In Review"),
                 severity=severity, affectedPopulation=pop, estimatedCostLakhs=cost,
-                priorityScore=round(severity * pop / cost, 2), hasPhoto=d.get("hasPhoto", False),
+                priorityScore=round(severity * pop / cost, 2), hasPhoto=d.get("hasPhoto", False), hasVoice=d.get("hasVoice", False),
                 location=dict(**location(c, v), landmark=d.get("landmark", v.name)),
                 createdAt=c.created_at, updatedAt=c.updated_at, panchayatRemarks=c.official_remarks,
                 aiOutput=dict(predictedCategory=d.get("prediction", category), confidence=c.ai_confidence or 0,
-                              reasoning="Keyword classification", modelVersion=c.model_version or "Manual",
-                              timestamp=c.created_at, cvDetections=[], isOverridden=bool(c.official_override_category),
+                              reasoning=d.get("reasoning", "Recorded category"), modelVersion=c.model_version or "Manual",
+                              timestamp=c.created_at, cvDetections=d.get("vision", {}).get("detections", []),
+                              cvAnalysisSummary=d.get("vision", {}).get("summary"), isOverridden=bool(c.official_override_category),
                               overriddenCategory=c.official_override_category, overrideReason=d.get("reason")))
 
 
@@ -119,6 +120,9 @@ async def snapshot(db, user, villages):
         villages=[metrics(v, [h for h, _ in houses if h.village_id == v.id],
                           [a for a in assets if a.village_id == v.id],
                           [c for c, _ in issues if c.village_id == v.id]) for v in villages.values()],
+        coverage={"hasSanitationToilet": sum(h.toilet_available for h, _ in houses),
+                  "hasElectricity": sum(h.electricity_available for h, _ in houses),
+                  "drinkingWaterSource": sum(h.water_tap_available for h, _ in houses)},
         households=[household(h, villages[h.village_id], d) for h, d in houses] if official else [],
         infrastructure=[asset(a, villages[a.village_id]) for a in assets],
         complaints=[issue(c, villages[c.village_id], d) for c, d in issues],

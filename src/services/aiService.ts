@@ -1,4 +1,4 @@
-import { ComplaintCategory, CvDetection, Household, Scheme } from '../types';
+import { ComplaintCategory, Household, Scheme } from '../types';
 import { MOCK_SCHEMES } from '../data/mockData';
 
 // Keywords dictionary for TF-IDF / Logistic Regression simulation with Indian Multilingual Support
@@ -147,75 +147,9 @@ export class AiService {
       predictedCategory: bestCat,
       confidence: parseFloat(confidence.toFixed(3)),
       reasoning,
-      modelVersion: 'TF-IDF-LogReg-v1.4',
+      modelVersion: 'Browser keyword rules',
       categoryScores: scores
     };
-  }
-
-  /**
-   * Computer Vision Image Defect Detector (Transfer Learning / ResNet / YOLO simulation)
-   */
-  static analyzeImageCV(categoryHint: ComplaintCategory): {
-    detections: CvDetection[];
-    summary: string;
-  } {
-    switch (categoryHint) {
-      case 'Road':
-        return {
-          detections: [
-            { label: 'Pavement Surface Pothole', confidence: 0.94, description: 'Depressed asphalt crater with exposed ballast aggregate' },
-            { label: 'Longitudinal Bitumen Cracking', confidence: 0.87, description: 'Subgrade moisture erosion along edge berm' }
-          ],
-          summary: 'Visible physical road damage identified with structural erosion.'
-        };
-      case 'Water':
-        return {
-          detections: [
-            { label: 'Handpump Mechanical Flange Rust', confidence: 0.92, description: 'Iron oxidation and discolored discharge runoff' },
-            { label: 'Standing Wastewater Ponding', confidence: 0.89, description: 'Puddle accumulation lacking proper drainage run' }
-          ],
-          summary: 'Water facility mechanical fault and sanitary hazard identified.'
-        };
-      case 'Electricity':
-        return {
-          detections: [
-            { label: 'Exposed Battery/Wiring Box', confidence: 0.91, description: 'Open enclosure with severed connection cables' },
-            { label: 'PV Luminaire Hardware', confidence: 0.95, description: 'Pole-mounted monocrystalline solar frame' }
-          ],
-          summary: 'Electrical safety breach and disrupted power luminaire confirmed.'
-        };
-      case 'Sanitation':
-        return {
-          detections: [
-            { label: 'Solid Waste Siltation', confidence: 0.93, description: 'Municipal plastic and organic debris block in open culvert' },
-            { label: 'Greywater Spillage', confidence: 0.88, description: 'Over-the-bank surface overflow onto walkway' }
-          ],
-          summary: 'Sanitation obstruction causing localized public health hazard.'
-        };
-      case 'School':
-        return {
-          detections: [
-            { label: 'Structural Wall Peeling/Cracking', confidence: 0.89, description: 'Damaged plaster on exterior classroom wall' },
-            { label: 'Damaged Furniture Hardware', confidence: 0.84, description: 'Unusable dual-desk iron bench frames' }
-          ],
-          summary: 'Educational asset infrastructure defects requiring repair.'
-        };
-      case 'Health':
-        return {
-          detections: [
-            { label: 'Ceiling Moisture Ingress', confidence: 0.91, description: 'Dampness patch with fungal mold marks on concrete slab' },
-            { label: 'Floor Tile Fractures', confidence: 0.82, description: 'Dislodged ceramic sanitary tiles' }
-          ],
-          summary: 'Clinical facility dampness and safety risk detected.'
-        };
-      default:
-        return {
-          detections: [
-            { label: 'Infrastructure Defect', confidence: 0.85, description: 'General asset maintenance issue detected' }
-          ],
-          summary: 'Potential defect detected on site image.'
-        };
-    }
   }
 
   /**
