@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChatMessage, Village } from '../../types';
+import { complaintGuide, type ComplaintDraft, type Guide } from '../../services/complaintGuide';
 import { PortalError } from '../../services/apiService';
 import { browserAnswer } from '../../services/browserChat';
 import { storageService } from '../../services/storageService';
@@ -35,10 +36,11 @@ function readHistory(key: string): Thread[] {
 
 const clock = () => new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
 
-export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: (text: string) => void }) => {
+export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: (draft: ComplaintDraft) => void }) => {
   const session = storageService.getAuthSession();
   const key = ['grambot.v1', storageService.isLive() ? 'server' : 'browser', session?.role, session?.user.id, village.id].join(':');
   const [threads, setThreads] = useState<Thread[]>(() => readHistory(key));
+  const [guide, setGuide] = useState<Guide>();
   const [active, setActive] = useState(threads[0]?.id || '');
   const [showHistory, setShowHistory] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>(threads[0]?.messages || INITIAL_MESSAGES);
@@ -74,6 +76,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
   }
 
   function open(thread?: Thread) {
+    setGuide(undefined);
     controller.current?.abort();
     controller.current = null;
     recognition.current?.abort();
@@ -112,6 +115,18 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
     const id = active || seq;
     const userMsg: ChatMessage = {id: 'user-' + seq, sender:'user', text:query, timestamp:clock()};
     const bot: ChatMessage = {id:'bot-' + seq, sender:'assistant', text:'', timestamp:clock()};
+    const reply = onDraft && complaintGuide(query, guide);
+    if (reply) {
+      if (reply.open) {
+        onDraft?.(reply.open);
+        return;
+      }
+      setGuide(reply.guide);
+      setMessages([...messages, {...userMsg, private:true}, {...bot, text:reply.text, private:true, engine:'Complaint guide'}]);
+      setInputText('');
+      setVoiceError('');
+      return;
+    }
     const initial = [...messages, userMsg];
     const current = new AbortController();
     controller.current = current;
@@ -237,7 +252,10 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
         <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap flex items-center gap-1">
           <Sparkles className="w-3 h-3 text-emerald-600" /> Suggested:
         </span>
-        {SUGGESTED_PROMPTS.map((prompt, idx) => (
+        {onDraft && !guide && <button type="button" disabled={isTyping} onClick={() => handleSend('File a complaint')}
+          className="text-[11px] bg-emerald-700 text-white px-3 py-1 rounded-full whitespace-nowrap">File a complaint</button>}
+        {guide && <span className="text-xs text-slate-600">Complaint draft · Only you can submit</span>}
+        {!guide && SUGGESTED_PROMPTS.map((prompt, idx) => (
           <button
             key={idx}
             onClick={() => handleSend(prompt)}
@@ -290,8 +308,15 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
               </div>
 
               {msg.notice && <p className="text-amber-800 text-xs">{msg.notice}</p>}
-              {msg.sender === 'user' && onDraft && !isTyping &&
-                <button type="button" className="block ml-auto text-[11px] text-emerald-800 hover:underline" onClick={() => onDraft(msg.text)}>Use in grievance →</button>}
+              {guide && idx === messages.length - 1 && <div className="flex flex-wrap gap-2">
+                {guide.options.map((option, i) => <button key={option} type="button"
+                  className={'rounded-xl px-3 py-2 text-xs font-medium ' + (i === 0 && guide.step !== 'category'
+                    ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                    : 'bg-white border border-slate-200 text-slate-800 hover:border-emerald-500')}
+                  onClick={() => handleSend(option)}>{option}</button>)}
+              </div>}
+              {msg.sender === 'user' && onDraft && !isTyping && !guide && messages[idx + 1]?.engine !== 'Complaint guide' &&
+                <button type="button" className="block ml-auto text-[11px] text-emerald-800 hover:underline" onClick={() => onDraft({description: msg.text})}>Use in grievance →</button>}
               {/* RAG Source Citations (as required by PDF) */}
               {msg.citations && msg.citations.length > 0 && (
                 <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5 space-y-2 text-xs">
@@ -347,7 +372,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
       )}
 
       <div className="text-[10px] text-slate-500 px-3 pt-1">
-        {connected || hosted ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'GramBot retries the server with each message. Start the backend for Gemini. Avoid personal details.'}
+        {guide ? 'Draft details stay in this chat until you open the form. Leaving the chat resets the guide.' : connected || hosted ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'GramBot retries the server with each message. Start the backend for Gemini. Avoid personal details.'}
       </div>
       {/* Input bar */}
       <form

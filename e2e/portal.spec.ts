@@ -148,6 +148,56 @@ test('chat history survives reload, supports deletion and prepares a draft', asy
   await expect(page.getByPlaceholder(/Explain/)).toHaveValue(issue);
 });
 
+test('citizen can get guidance and auto-fill a complaint without submitting', async ({page}) => {
+  await login(page, 'citizen');
+  await page.locator('aside').getByText(/GramBot/).click();
+  const requests: string[] = [];
+  page.on('request', r => {
+    if (r.method() === 'POST' && /\/(chat|grambot|village|complaints)$/.test(r.url())) requests.push(r.url());
+  });
+  const send = async (text: string) => {
+    const input = page.getByPlaceholder(/Ask GramBot/);
+    await input.fill(text);
+    await input.press('Enter');
+  };
+  await send('i wnat to file complaint');
+  await page.getByRole('button', {name:'Show steps'}).click();
+  await expect(page.getByText(/1\. Open Lodge Grievance/)).toBeVisible();
+  await page.getByRole('button', {name:'Fill it for me'}).click();
+  await send('Water pipe is leaking');
+  await expect(page.getByText(/Where is the problem/)).toBeVisible();
+  await send('Ward 4 by the market');
+  await expect(page.getByText(/Water · Ward 4/)).toBeVisible();
+  await page.getByRole('button', {name:'Edit location'}).click();
+  await send('Ward 6 by the market');
+  await page.getByRole('button', {name:'Change category'}).click();
+  await page.getByRole('button', {name:'Sanitation', exact:true}).click();
+  await page.getByRole('button', {name:'Review form'}).click();
+  await expect(page.getByPlaceholder(/road near/)).toHaveValue('Water pipe is leaking');
+  await expect(page.getByPlaceholder(/Explain/)).toHaveValue('Water pipe is leaking');
+  await expect(page.getByPlaceholder(/Middle School Gate/)).toHaveValue('Ward 6 by the market');
+  await expect(page.locator('select').filter({has:page.locator('option[value="Water"]')})).toHaveValue('Sanitation');
+  expect(requests).toEqual([]);
+});
+
+test('guided complaint works offline and supports cancellation and inline details', async ({page}) => {
+  await page.route('**/portal/demo', route => route.abort());
+  await login(page, 'citizen');
+  await page.locator('aside').getByText(/GramBot/).click();
+  const input = page.getByPlaceholder(/Ask GramBot/);
+  await input.fill('मुझे शिकायत दर्ज करनी है');
+  await input.press('Enter');
+  await page.getByRole('button', {name:'रद्द करें'}).click();
+  await expect(page.getByText(/मसौदा रद्द/)).toBeVisible();
+  await input.fill('I want to file a complaint about a broken streetlight near the library');
+  await input.press('Enter');
+  await input.fill('yes');
+  await input.press('Enter');
+  await page.getByRole('button', {name:'Review form'}).click();
+  await expect(page.getByPlaceholder(/road near/)).toHaveValue('a broken streetlight');
+  await expect(page.getByPlaceholder(/Middle School Gate/)).toHaveValue('near the library');
+});
+
 if (process.env.GRAMBOT_LIVE_TEST === '1') {
   test('live Gemini remembers a synthetic question', async ({page}) => {
     await page.route('**/portal/demo', route => route.abort());

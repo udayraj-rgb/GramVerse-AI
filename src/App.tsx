@@ -20,6 +20,7 @@ import { CitizenHome } from './components/citizen/CitizenHome';
 import { SubmitComplaint } from './components/citizen/SubmitComplaint';
 import { SchemeExplorer } from './components/citizen/SchemeExplorer';
 import { TrackComplaints } from './components/citizen/TrackComplaints';
+import type { ComplaintDraft } from './services/complaintGuide';
 import { GramBotChat } from './components/ai/GramBotChat';
 
 // Survey
@@ -53,7 +54,7 @@ export function AppContent() {
     if (role === 'citizen' || role === 'survey') return 'home';
     return 'dashboard';
   });
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState<ComplaintDraft>();
   const [selectedComplaintForMap, setSelectedComplaintForMap] = useState<Complaint | null>(null);
 
   const [restoring, setRestoring] = useState(storageService.restoring);
@@ -97,7 +98,7 @@ export function AppContent() {
 
   const handleLogout = () => {
     setSelectedComplaintForMap(null);
-    setDraft('');
+    setDraft(undefined);
     storageService.clearAuthSession();
     setAuthSession(null);
   };
@@ -213,7 +214,7 @@ export function AppContent() {
           );
         case 'submit':
           return (
-            <SubmitComplaint initialDescription={draft} onDraftLoaded={() => setDraft('')}
+            <SubmitComplaint initialDraft={draft} onDraftLoaded={() => setDraft(undefined)}
               village={selectedVillage}
               onSubmitted={_cmp => setActiveTab('tracking')}
             />

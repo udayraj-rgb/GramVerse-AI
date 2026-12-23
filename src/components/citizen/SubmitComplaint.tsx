@@ -1,3 +1,4 @@
+import type { ComplaintDraft } from '../../services/complaintGuide';
 import { VoiceNote } from './VoiceNote';
 import React, { useState, useEffect, useRef } from 'react';
 import { Complaint, ComplaintCategory, Village } from '../../types';
@@ -33,7 +34,7 @@ import {
 } from 'lucide-react';
 
 interface SubmitComplaintProps {
-  initialDescription?: string;
+  initialDraft?: ComplaintDraft;
   onDraftLoaded?: () => void;
   village: Village;
   onSubmitted: (complaint: Complaint) => void;
@@ -60,19 +61,19 @@ const SAMPLE_DEMO_PHOTOS = [
   }
 ];
 
-export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSubmitted, initialDescription, onDraftLoaded }) => {
+export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSubmitted, initialDraft, onDraftLoaded }) => {
   const { t, language } = useLanguage();
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState(initialDescription || '');
-  useEffect(() => { if (initialDescription) onDraftLoaded?.(); }, []);
-  const [selectedCategory, setSelectedCategory] = useState<ComplaintCategory>('Road');
-  const [landmark, setLandmark] = useState('');
+  const [title, setTitle] = useState(initialDraft?.title || '');
+  const [description, setDescription] = useState(initialDraft?.description || '');
+  useEffect(() => { if (initialDraft) onDraftLoaded?.(); }, []);
+  const [selectedCategory, setSelectedCategory] = useState<ComplaintCategory>(initialDraft?.category || 'Road');
+  const [landmark, setLandmark] = useState(initialDraft?.landmark || '');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number }>({
-    lat: village.center[0] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.005),
-    lng: village.center[1] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.005)
+    lat: village.center[0] + (storageService.isLive() || initialDraft?.landmark ? 0 : (Math.random() - 0.5) * 0.005),
+    lng: village.center[1] + (storageService.isLive() || initialDraft?.landmark ? 0 : (Math.random() - 0.5) * 0.005)
   });
-  const [gpsCaptured, setGpsCaptured] = useState(!storageService.isLive());
+  const [gpsCaptured, setGpsCaptured] = useState(!storageService.isLive() && !initialDraft?.landmark);
 
   // Voice-to-Text & Language Identification State
   const [isListening, setIsListening] = useState(false);
@@ -109,7 +110,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
   const [voiceUrl, setVoiceUrl] = useState<string>();
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [visionHint, setVisionHint] = useState('');
-  const manual = useRef(false);
+  const manual = useRef(!!initialDraft?.category);
   const [cvDetections, setCvDetections] = useState<any[]>([]);
   const [cvSummary, setCvSummary] = useState('');
 

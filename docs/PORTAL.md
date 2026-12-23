@@ -85,6 +85,20 @@ chat uses the public `/api/grambot` function. It sends the question and up to
 The per-instance request limit is best effort. Set provider quotas before
 sharing the demo widely. Test with `node --test tests/grambot.test.mjs`.
 
+### Guided complaints
+
+In Citizen Seva, choose **File a complaint** in GramBot or type “I want to file
+a complaint”. Choose **Show steps** for instructions or **Fill it for me** for
+a guided draft. Describe the issue and landmark. Check the suggested category,
+edit the details or cancel. **Review form** transfers the title, description,
+category and landmark into Lodge Grievance. Verify the location and optionally
+attach a photo or voice note before pressing **Submit Grievance**.
+
+The guide runs locally, including in browser demo mode. Draft messages are
+excluded from saved chat history and Gemini requests. Leaving the chat clears
+the guide. Browser speech recognition may still use a remote speech provider.
+Submissions on the hosted demo stay in the current browser.
+
 ## Module 6
 
 Submit a grievance with a description, landmark, optional JPEG/PNG/WebP photo,
