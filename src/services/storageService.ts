@@ -4,6 +4,8 @@ import { AiService } from './aiService';
 import { estimateImpact, priority, villageMetrics } from './scoring.js';
 import { portal, request, PortalError, Snapshot } from './apiService';
 
+export const sharedPortal = import.meta.env.VITE_SHARED_PORTAL === '1';
+
 const STORAGE_KEYS = {
   ROLE: 'gramverse_current_role',
   VILLAGE_ID: 'gramverse_selected_village',
@@ -110,6 +112,7 @@ class StorageService {
       void this.refresh();
       return snapshot.session;
     } catch {
+      if (sharedPortal) throw new Error('Shared database unavailable');
       // Static hosting retains the original browser-only preview.
       if (this.live) return this.live.session;
       this.setAuthSession(session);
@@ -262,6 +265,7 @@ class StorageService {
   // Auth Session Management
   getAuthSession(): AuthSession | null {
     if (this.token) return this.live?.session || null;
+    if (sharedPortal) return null;
     const saved = localStorage.getItem(STORAGE_KEYS.AUTH_SESSION);
     if (!saved) return null;
     try {
@@ -401,7 +405,7 @@ class StorageService {
   }
 
   getVillages(): Village[] {
-    if (this.live && !this.token.startsWith('demo.')) return this.live.villages;
+    if (this.live && (sharedPortal || !this.token.startsWith('demo.'))) return this.live.villages;
     const villages = this.live?.villages ?? MOCK_VILLAGES;
     const assets = this.getInfrastructure();
     const issues = this.getComplaints();
@@ -588,7 +592,7 @@ class StorageService {
   }
 
   private queueKey() {
-    return this.live ? STORAGE_KEYS.OFFLINE_QUEUE + ':preview:' + this.live.session.user.id : STORAGE_KEYS.OFFLINE_QUEUE;
+    return this.live ? STORAGE_KEYS.OFFLINE_QUEUE + (sharedPortal ? ':shared:' : ':preview:') + this.live.session.user.id : STORAGE_KEYS.OFFLINE_QUEUE;
   }
 
   syncOfflineQueue() {

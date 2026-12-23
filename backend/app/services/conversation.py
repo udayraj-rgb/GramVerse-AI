@@ -48,7 +48,11 @@ def payload(body, view, citations):
     facts = [redact(d["excerpt"][:800]) for d in citations if d["id"].startswith(SAFE)]
     system = SYSTEM.format(role=view["session"]["role"], village=village["name"],
                            facts=json.dumps(facts, ensure_ascii=False))
-    if view.get("demo_profile"):
+    if view.get("shared"):
+        system += ("\nUse the 2011 Census baseline and label 2026 figures as projections. "
+                   "Survey figures are observed samples. Use only the supplied summaries. "
+                   "Do not infer identities or missing values.")
+    elif view.get("demo_profile"):
         context = {"profile": view["demo_profile"], "publicRecords": view.get("public_records", {})}
         system += (
             "\nThe profile contains historical Census of India 2011 baselines. Mention the year when using them. "
@@ -113,6 +117,9 @@ async def events(request, body, view, local):
     citations = local["citations"]
     # Never send individual complaint text, notices or household lists to Gemini.
     private = any(not d["id"].startswith(SAFE) for d in citations)
+    if view.get("shared") and citations:
+        # Keep register answers and exact counts local, including survey asset labels.
+        private = True
     restricted = local.get("private") or "restricted to authorized" in local["answer"]
     hindi = reply_language(body.message) == "hi"
     if private or restricted or not settings.GEMINI_API_KEY:

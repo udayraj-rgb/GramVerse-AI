@@ -5,7 +5,9 @@ from fastapi import Depends, HTTPException
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
 from app.core.config import settings
-from app.core.security import bearer_scheme
+from fastapi.security import HTTPBearer
+
+bearer_scheme = HTTPBearer(auto_error=False)
 from app.database.seed_data import seed_initial_data_if_empty
 from app.database.session import AsyncSessionLocal, engine
 from app.models import Base
@@ -16,6 +18,8 @@ _lock = asyncio.Lock()
 
 async def demo_factory():
     global _demo_factory
+    if settings.ENV == "hosted":
+        return AsyncSessionLocal
     if settings.ENV not in ("development", "browser", "test"):
         raise HTTPException(404)
     async with _lock:

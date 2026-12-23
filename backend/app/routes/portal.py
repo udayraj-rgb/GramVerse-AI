@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, delete, update
 from sqlalchemy.orm import raiseload
 
+from app.core.config import settings
 from app.core.portal_auth import current_account, villages_for, password_hash, digest, bearer_scheme
 from app.core.demo import portal_db, demo_factory
 from app.models import Village, User, Household, Infrastructure, Complaint, Survey, SchemeRecommendation, Scheme
@@ -37,7 +38,7 @@ class Preview(BaseModel):
 
 
 @router.post("/demo")
-async def preview(body: Preview, response: Response):
+async def preview(body: Preview, response: Response, request: Request):
     # No login credentials, Aadhaar or private database records enter this sandbox.
     factory = await demo_factory()
     response.headers["Cache-Control"] = "no-store"
@@ -46,6 +47,12 @@ async def preview(body: Preview, response: Response):
         if not village:
             raise HTTPException(404, "Unknown demo village")
         identity = hashlib.sha256(f"{body.role}/{village.id}/{body.name.strip().casefold()}".encode()).hexdigest()
+        if settings.ENV == "hosted":
+            # Browser possession, never a selected role or display name, controls private fields.
+            key = request.cookies.get("__Host-gramverse") or secrets.token_urlsafe(32)
+            response.set_cookie("__Host-gramverse", key, max_age=31536000, secure=True,
+                                httponly=True, samesite="strict")
+            identity = digest(key) + identity[:32]
         user = await db.scalar(select(User).options(raiseload("*")).where(User.firebase_uid == identity))
         if not user:
             user = User(firebase_uid=identity, email=identity+"@demo.invalid",
@@ -62,6 +69,8 @@ async def preview(body: Preview, response: Response):
 @router.post("/login")
 async def login(body: Login, request: Request, response: Response, db=Depends(portal_db)):
     response.headers["Cache-Control"] = "no-store"
+    if settings.ENV == "hosted":
+        raise HTTPException(404)
     host = request.client.host if request.client else "unknown"
     now = time.monotonic()
     while _recent_logins and _recent_logins[0][0] < now - 60:
@@ -106,6 +115,15 @@ async def record(db, user, model, key, roles=OFFICIALS):
     if not row:
         raise HTTPException(404, "Record unavailable.")
     await authorize(db, user, row.village_id, roles)
+    if db.info.get("owner"):
+        if model is Complaint:
+            details = await db.get(ComplaintDetails, key)
+        elif model is Household:
+            details = await db.get(HouseholdDetails, key)
+        else:
+            details = row
+        if not details or details.data.get("_owner") != db.info["owner"]:
+            raise HTTPException(403, "Only the submitting browser can change this record.")
     return row
 
 
@@ -127,6 +145,8 @@ async def submit(body: Issue, user=Depends(current_account), db=Depends(portal_d
     db.add(row)
     await db.flush()
     data = body.model_dump(include={"title", "severity", "affectedPopulation", "estimatedCostLakhs"})
+    if db.info.get("owner"):
+        data["_owner"] = db.info["owner"]
     data.update(publicWork=user.role in OFFICIALS, landmark=point.landmark, prediction=prediction, hasPhoto=bool(photo))
     data.update(vision=vision, reasoning=nlp["reasoning"], hasVoice=bool(body.voiceUrl))
     if body.voiceUrl:
@@ -189,6 +209,8 @@ async def edit(key: int, body: HouseholdInput, user=Depends(current_account), db
     if not details:
         details = HouseholdDetails(household_id=key, data={})
         db.add(details)
+    if db.info.get("owner"):
+        body.aadhaarLastFour = ""
     details.data = {**details.data, **fill_household(row, body)}
     await db.commit()
     return {"id": key}
@@ -198,6 +220,8 @@ async def edit(key: int, body: HouseholdInput, user=Depends(current_account), db
 async def sync(body: HouseholdInput | AssetInput, key: str = Path(min_length=8, max_length=48),
                user=Depends(current_account), db=Depends(portal_db)):
     await authorize(db, user, body.villageId, (*OFFICIALS, "survey"))
+    if db.info.get("owner") and isinstance(body, HouseholdInput):
+        body.aadhaarLastFour = ""
     uid = f"{user.id}:{key}"
     existing = await db.scalar(select(Survey).where(Survey.client_uuid == uid))
     if existing:
@@ -210,6 +234,8 @@ async def sync(body: HouseholdInput | AssetInput, key: str = Path(min_length=8, 
     if isinstance(body, HouseholdInput):
         row = Household(village_id=body.villageId)
         data = fill_household(row, body)
+        if db.info.get("owner"):
+            data["_owner"] = db.info["owner"]
         db.add(row)
         await db.flush()
         db.add(HouseholdDetails(household_id=row.id, data=dict(data, volunteerName=user.name)))
@@ -221,7 +247,7 @@ async def sync(body: HouseholdInput | AssetInput, key: str = Path(min_length=8, 
                type=next((k for k, v in TYPES.items() if v == body.type), body.type),
                condition_status=next(k for k, v in CONDITIONS.items() if v == body.condition),
                latitude=point.lat, longitude=point.lng, location=f"SRID=4326;POINT({point.lng} {point.lat})",
-               extra_data=dict(description=point.description, installYear=body.installYear,
+               extra_data=dict(_owner=db.info.get("owner"), description=point.description, installYear=body.installYear,
                                beneficiariesCount=body.beneficiariesCount)))
     db.add(survey)
     await db.commit()
@@ -232,6 +258,9 @@ async def sync(body: HouseholdInput | AssetInput, key: str = Path(min_length=8, 
 async def announce(body: Announcement, user=Depends(current_account), db=Depends(portal_db)):
     await authorize(db, user, body.villageId)
     data = dict(body.model_dump(), authorName=user.name, authorRole=user.role)
+    if db.info.get("owner"):
+        data["_owner"] = db.info["owner"]
+        data["authorName"] = "Community notice"
     row = Notice(village_id=body.villageId, data=data)
     db.add(row)
     await db.commit()
@@ -270,8 +299,9 @@ async def chat(body: ChatRequest, request: Request, user=Depends(current_account
     await authorize(db, user, body.villageId, (*OFFICIALS, "citizen"))
     village = await db.get(Village, body.villageId)
     view = await snapshot(db, user, {village.id: village})
-    if db.info.get("demo"):
+    if db.info.get("demo") or settings.ENV == "hosted":
         view["demo_profile"] = await demo_profile(db, village)
+        view["shared"] = settings.ENV == "hosted"
     rows = await db.execute(select(Scheme.code, Scheme.name, Scheme.description,
                                    Scheme.required_documents, Scheme.eligibility_rules))
     schemes = rows.mappings().all() or DEFAULT_SCHEMES

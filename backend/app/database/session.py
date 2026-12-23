@@ -15,6 +15,18 @@ if is_sqlite:
         echo=settings.DEBUG,
         connect_args={"check_same_thread": False}
     )
+elif settings.ENV == "hosted":
+    import ssl
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.pool import NullPool
+
+    # Neon connection options are libpq-specific. Supply verified TLS to asyncpg.
+    url = make_url(settings.async_database_url)
+    engine = create_async_engine(
+        url.difference_update_query(["sslmode", "channel_binding"]),
+        poolclass=NullPool, hide_parameters=True,
+        connect_args={"ssl": ssl.create_default_context(), "prepared_statement_cache_size": 0},
+    )
 else:
     engine = create_async_engine(
         settings.async_database_url,

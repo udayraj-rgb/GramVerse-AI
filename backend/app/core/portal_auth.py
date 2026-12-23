@@ -9,7 +9,8 @@ from getpass import getpass
 from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import raiseload
-from app.core.security import bearer_scheme
+from app.core.config import settings
+from app.core.demo import bearer_scheme
 from app.database.session import AsyncSessionLocal
 from app.core.demo import portal_db
 from app.models import User, Village
@@ -33,6 +34,10 @@ async def current_account(creds=Depends(bearer_scheme), db=Depends(portal_db)):
     user = await db.get(User, session.user_id, options=[raiseload("*")])
     if not user or not user.is_active or not user.village_id:
         raise HTTPException(401, "Account unavailable.")
+    if settings.ENV == "hosted":
+        if not creds.credentials.startswith("demo.") or len(user.firebase_uid) != 96:
+            raise HTTPException(401)
+        db.info["owner"] = user.firebase_uid[:64]
     return user
 
 

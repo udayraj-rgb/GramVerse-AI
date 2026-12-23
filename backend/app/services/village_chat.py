@@ -132,7 +132,7 @@ def answer(view, message, history, schemes):
         field, label = ("hasSanitationToilet", "toilet") if match("toilet|sanitation|शौचालय") else (
             ("hasElectricity", "electricity") if match("electricity|बिजली") else ("drinkingWaterSource", "tap water"))
         missing = [h for h in houses if not (h[field] == "Tap Connection" if field == "drinkingWaterSource" else h[field])]
-        count = village["totalHouseholds"]
+        count = village.get("sampleSize", village["totalHouseholds"])
         if match(r"which|list|names|कौन") and not official:
             return dict(delivery([], "परिवारों की सूची केवल अधिकृत अधिकारी देख सकते हैं।" if hi else
                                  "Household lists are restricted to authorized officials."), private=True)
@@ -151,6 +151,15 @@ def answer(view, message, history, schemes):
             service = {"toilet":"शौचालय", "electricity":"बिजली", "tap water":"नल का पानी"}[label]
             return delivery([kpi(service, f"{name} में सर्वे किए गए {count} परिवारों में से {served} के पास {service} है। {count-served} के पास नहीं है।")])
         return delivery([kpi(label, f"{name}: {served} of {count} surveyed households have {label}. {count-served} lack it.")])
+
+    if match(r"survey|सर्वे") and match(r"how many|count|total|कितन|kitn"):
+        count = village.get("sampleSize", village["totalHouseholds"])
+        text = f"{name} has {count} surveyed households."
+        if hi:
+            text = f"{name} में {count} परिवारों का सर्वे हुआ है।"
+        elif roman:
+            text = f"{name} mein {count} parivaron ka survey hua hai."
+        return delivery([kpi("Survey", text)])
 
     if match(r"population|literacy|household count|how many households|जनसंख्या"):
         if hi:

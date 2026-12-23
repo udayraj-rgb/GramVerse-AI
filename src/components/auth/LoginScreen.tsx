@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { UserRole, AuthSession } from '../../types';
-import { storageService } from '../../services/storageService';
+import { storageService, sharedPortal } from '../../services/storageService';
 import { useLanguage } from '../../context/LanguageContext';
 import { SupportedLanguage } from '../../services/translationService';
 import {
@@ -137,11 +137,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           setErrorMessage('Please enter your field surveyor password.');
           return;
         }
-        const session = await storageService.loginSurvey(surveyEmpId);
+        const session = await storageService.loginSurvey(surveyEmpId, sharedPortal ? panchayatVillageId : undefined);
         onLoginSuccess(session);
       }
     } catch {
-      setErrorMessage('Authentication failed. Please verify your credentials and try again.');
+      setErrorMessage(sharedPortal ? 'Cannot reach shared records. Please retry.' : 'Authentication failed. Please verify your credentials and try again.');
     }
   };
 
@@ -573,7 +573,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-amber-900 uppercase tracking-wide">
-                    Field Data Collector Credentials
+                    {sharedPortal ? <select aria-label="Survey village" className="bg-transparent text-xs"
+                      value={panchayatVillageId} onChange={e => setPanchayatVillageId(e.target.value)}>
+                      {villages.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select> : 'Field Data Collector Credentials'}
                   </span>
                   <button
                     type="button"

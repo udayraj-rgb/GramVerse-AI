@@ -139,7 +139,38 @@ def metrics(v, households, assets, issues):
                 budgetAllocatedLakhs=0, budgetUtilizedLakhs=0, center=[v.latitude or 0, v.longitude or 0])
 
 
+def visible_issue(c, v, details, owner):
+    item = issue(c, v, details)
+    if owner and (details or {}).get("_owner") != owner:
+        item.update(title=f"{item['category']} complaint #{c.id}", description="Private details",
+                    citizenName="Resident", citizenPhone=None, panchayatRemarks=None,
+                    citizenId="panch_" + str(v.id) if (details or {}).get("publicWork") else "private",
+                    hasPhoto=False, hasVoice=False, aiOutput=None,
+                    location=dict(lat=v.latitude, lng=v.longitude, landmark=v.name))
+    return item
+
+
+def visible_household(h, v, details, owner):
+    item = household(h, v, details)
+    recorded_by = item.pop("_owner", None)
+    if owner and recorded_by != owner:
+        item.update(headName=f"Survey #{h.id}", aadhaarLastFour="", volunteerName="Surveyor",
+                    familySize=0, annualIncome=0, landHoldingAcres=0, casteCategory="Private",
+                    matchedSchemeIds=[], rationCardType="Private", isKisanRegistered=False,
+                    drinkingWaterSource="Tap Connection" if h.water_tap_available else "Other",
+                    location=dict(lat=v.latitude, lng=v.longitude))
+    return item
+
+
+def visible_asset(a, v, owner):
+    item = asset(a, v)
+    if owner and (a.extra_data or {}).get("_owner") != owner:
+        item.update(name=f"Asset #{a.id}", location=dict(lat=v.latitude, lng=v.longitude, description=v.name))
+    return item
+
+
 async def snapshot(db, user, villages):
+    owner = db.info.get("owner")
     official = user.role in ("admin", "panchayat")
     houses = (await db.execute(select(Household, HouseholdDetails.data).options(raiseload("*"))
               .outerjoin(HouseholdDetails).where(Household.village_id.in_(villages))
@@ -159,15 +190,15 @@ async def snapshot(db, user, villages):
         seedHouseholdIds=[str(h.id) for h, details in houses if details is None]
             if official and db.info.get("demo") else [],
         session=dict(isAuthenticated=True, role=user.role, user=dict(id=str(user.id), name=user.name,
-                     email=user.email, phone=user.phone, designation=user.role.title(),
-                     villageId=str(user.village_id), villageName=villages[user.village_id].name)),
+                     email=None if owner else user.email, phone=user.phone, designation=user.role.title(),
+                     villageId=str(user.village_id), villageName=villages.get(user.village_id, next(iter(villages.values()))).name)),
         villages=[metrics(v, [h for h, _ in houses if h.village_id == v.id],
                           [a for a in assets if a.village_id == v.id],
-                          [c for c, _ in issues if c.village_id == v.id]) for v in villages.values()],
+                          [(c, d) for c, d in issues if c.village_id == v.id]) for v in villages.values()],
         coverage={"hasSanitationToilet": sum(h.toilet_available for h, _ in houses),
                   "hasElectricity": sum(h.electricity_available for h, _ in houses),
                   "drinkingWaterSource": sum(h.water_tap_available for h, _ in houses)},
-        households=[household(h, villages[h.village_id], d) for h, d in houses] if official else [],
-        infrastructure=[asset(a, villages[a.village_id]) for a in assets],
-        complaints=[issue(c, villages[c.village_id], d) for c, d in issues],
-        notices=[dict(n.data, id=str(n.id), villageId=str(n.village_id), date=n.created_at) for n in notices])
+        households=[visible_household(h, villages[h.village_id], d, owner) for h, d in houses] if official else [],
+        infrastructure=[visible_asset(a, villages[a.village_id], owner) for a in assets],
+        complaints=[visible_issue(c, villages[c.village_id], d, owner) for c, d in issues],
+        notices=[dict({k: v for k, v in n.data.items() if k != "_owner"}, id=str(n.id), villageId=str(n.village_id), date=n.created_at) for n in notices])

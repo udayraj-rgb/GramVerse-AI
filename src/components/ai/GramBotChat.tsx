@@ -4,7 +4,7 @@ import { buildComplaint } from '../../services/complaintSubmission';
 import { complaintGuide, type ComplaintDraft, type Guide } from '../../services/complaintGuide';
 import { PortalError } from '../../services/apiService';
 import { browserAnswer } from '../../services/browserChat';
-import { storageService } from '../../services/storageService';
+import { storageService, sharedPortal } from '../../services/storageService';
 import { Bot, Send, User, Sparkles, BookOpen, Mic, Plus, History, Trash2, Volume2, Square } from 'lucide-react';
 
 const hosted = import.meta.env.PROD && location.protocol === 'https:' && !import.meta.env.VITE_API_BASE_URL;
@@ -128,7 +128,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
       const complaint = buildComplaint(village, {title, description, category, landmark});
       if (await storageService.addComplaint(complaint) === false) throw new Error('Save unconfirmed');
       const receipt = server
-        ? guideText('Submitted to the demo server.', 'डेमो सर्वर पर शिकायत जमा हुई।', 'Demo server par complaint submit ho gayi.')
+        ? sharedPortal ? guideText('Submitted to the Panchayat.', 'पंचायत में जमा हुई।', 'Panchayat mein submit ho gayi.') : guideText('Submitted to the demo server.', 'डेमो सर्वर पर शिकायत जमा हुई।', 'Demo server par complaint submit ho gayi.')
         : guideText('Saved in this browser only.', 'शिकायत सिर्फ़ इस ब्राउज़र में दर्ज हुई।', 'Complaint sirf is browser mein save hui hai.');
       const track = guideText('View it in Track Complaints.', 'इसे Track Complaints में देखें।', 'Status Track Complaints mein dekhein.');
       setMessages(prev => [...prev, {id:'receipt-' + Date.now(), sender:'assistant', private:true,
@@ -348,7 +348,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
               {guide && idx === messages.length - 1 && <div className="flex flex-wrap gap-2">
                 {guide.step === 'review' && <>
                   <p className="w-full text-[11px] text-slate-600">{village.name} · {storageService.isLive()
-                    ? guideText('Demo server', 'डेमो सर्वर', 'Demo server')
+                    ? sharedPortal ? 'GramVerse' : guideText('Demo server', 'डेमो सर्वर', 'Demo server')
                     : guideText('Saved only in this browser', 'सिर्फ़ इस ब्राउज़र में सेव होगा', 'Sirf is browser mein save hoga')}</p>
                   <button type="button" disabled={submitting} onClick={submitDraft}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">

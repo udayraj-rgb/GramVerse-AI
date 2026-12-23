@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.core.config import settings
+from app.database.session import AsyncSessionLocal
 from app.database.seed_data import seed_initial_data_if_empty
 from app.models import Base, Complaint, Household, Infrastructure, Village
 from app.services.reply_language import reply_language
@@ -23,6 +25,8 @@ _factory = None
 
 async def records():
     global _factory
+    if settings.ENV == 'hosted':
+        return AsyncSessionLocal
     async with _lock:
         if _factory is None:
             engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -48,11 +52,12 @@ async def health():
     factory = await records()
     async with factory() as db:
         count = await db.scalar(select(func.count(Village.id)))
-    return {"service": "FastAPI", "dataset": "GramVerse demo", "villages": count}
+    return {"service": "FastAPI", "dataset": "GramVerse shared" if settings.ENV == "hosted" else "GramVerse demo", "villages": count}
 
 
 @router.post("")
 async def public_answer(body: Question, response: Response, request: Request):
+    shared = settings.ENV == "hosted"
     if body.stream and request.headers.get("origin") != "https://" + request.headers.get("host", ""):
         raise HTTPException(403, "Use the GramVerse site.")
     history = [t.text for t in body.turns if t.sender == "user"] or body.history
@@ -92,7 +97,7 @@ async def public_answer(body: Question, response: Response, request: Request):
         rows = (await db.execute(select(Infrastructure.id, Infrastructure.name, Infrastructure.type,
                                         Infrastructure.condition_status)
                                  .where(Infrastructure.village_id == v.id))).all()
-        assets = [dict(id=str(i), name=name, type=TYPES.get(kind, kind),
+        assets = [dict(id=str(i), name=f"Asset #{i}" if shared else name, type=TYPES.get(kind, kind),
                        condition=CONDITIONS.get(status, status), location={"description":v.name})
                   for i, name, kind, status in rows]
         prof = await demo_profile(db, v)
@@ -111,6 +116,7 @@ async def public_answer(body: Question, response: Response, request: Request):
                     session={"role":"citizen"}, households=[], complaints=[], notices=[],
                     infrastructure=assets, coverage=dict(drinkingWaterSource=water or 0,
                     hasElectricity=electricity or 0, hasSanitationToilet=toilets or 0))
+        view["shared"] = shared
         view["demo_profile"] = prof
         view["public_records"] = dict(surveyedHouseholds=count, surveyedResidents=residents,
                                       householdsWithService=view["coverage"], assets=assets)
@@ -121,10 +127,10 @@ async def public_answer(body: Question, response: Response, request: Request):
         if not body.stream and not local["citations"] and not re.search(
                 r"budget|बजट|households?|toilet|water|tap|sanitation|electricity|पानी|बिजली|पेयजल|सड़क|roads?|assets?|infrastructure|survey|village|गाँव", q):
             return Response(status_code=204)
-        local["engine"] = "FastAPI · Demo records"
+        local["engine"] = "FastAPI · Shared records" if shared else "FastAPI · Demo records"
         for citation in local["citations"]:
             if not citation["id"].startswith("KPI-Census"):
-                citation["sourceDoc"] = f"GramVerse demo / {v.name} / {citation['id']}"
+                citation["sourceDoc"] = f"GramVerse {'shared' if shared else 'demo'} / {v.name} / {citation['id']}"
     if body.stream:
         return await respond(request, body, view, local)
     return local

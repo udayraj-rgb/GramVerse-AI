@@ -4,6 +4,7 @@
   "framework": "vite",
   "functions": {"api/village.py": {"includeFiles": "backend/app/**"}},
   "rewrites": [
+    {"source": "/api/v1/portal/:path*", "destination": "/api/village?portal=:path*"},
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
