@@ -16,8 +16,13 @@ class SafeGeometry(TypeDecorator):
         self.geometry_type = geometry_type
         self.srid = srid
         self.geo_type = geoalchemy2.Geometry(geometry_type=geometry_type, srid=srid, **kwargs)
+        self.spatial_index = self.geo_type.spatial_index
+        self.use_N_D_index = self.geo_type.use_N_D_index
 
     def load_dialect_impl(self, dialect):
+        # GeoAlchemy probes for raster types without a dialect during DDL.
+        if dialect is None:
+            return self.impl
         if dialect.name == "postgresql":
             return dialect.type_descriptor(self.geo_type)
         return dialect.type_descriptor(String(255))
