@@ -1,5 +1,7 @@
 # Portal demo and model setup
 
+See [village sources and scoring](VILLAGE_DATA.md) for the Census 2011 baseline, locality matches and synthetic assumptions.
+
 Select a role on the original login screen and use **1-Click Demo Fill**.
 The account selector has been removed. Use sample details and fictional evidence only.
 Demo forms do not verify identity. Anyone who can reach the development API can
@@ -77,7 +79,7 @@ Set the server-side environment variable `GEMINI_API_KEY` for Production and
 redeploy. Never use a VITE prefix for secrets. Without a separate FastAPI
 deployment, the hosted site uses the read-only FastAPI function at
 `/api/village`. Each cold start builds a disposable SQLite database from the
-repository's five fictional village profiles and sample surveys. It never opens
+five Census 2011 profiles and synthetic sample surveys. It never opens
 the developer database. It returns village statistics and public assets with
 source labels. Household names and complaint details are unavailable through this
 route. Personal complaint lookups and edits stay in the browser. For streamed

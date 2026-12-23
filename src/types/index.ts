@@ -35,6 +35,10 @@ export interface Village {
   state: string;
   population: number;
   literacyRate?: number;
+  censusCode?: string;
+  censusName?: string;
+  sampleSize?: number;
+  roadCount?: number;
   totalHouseholds: number;
   waterCoveragePct: number;
   electricityCoveragePct: number;

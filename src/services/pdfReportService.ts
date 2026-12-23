@@ -46,7 +46,7 @@ export function generateDistrictReportPDF(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(52, 211, 153); // #34d399 (Emerald 400)
-  doc.text('OFFICIAL DISTRICT GOVERNANCE & AI ANALYTICS REPORT', margin, 24);
+  doc.text('DISTRICT PLANNING REPORT - DEMO', margin, 24);
 
   // Metadata / Date
   doc.setFontSize(8.5);
@@ -59,7 +59,7 @@ export function generateDistrictReportPDF(
     minute: '2-digit'
   });
   doc.text(
-    `District: ${villages[0].district} | Block: ${[...new Set(villages.map(v => v.block))].join(", ")} | Generated: ${reportDate} | Ref: GV-DIST-2026-MP`,
+    `District: ${villages[0].district} | Subdistrict: ${[...new Set(villages.map(v => v.block))].join(", ")} | Generated: ${reportDate} | Ref: GV-DIST-2026-MP`,
     margin,
     33
   );
@@ -78,10 +78,10 @@ export function generateDistrictReportPDF(
   const cardHeight = 22;
 
   const summaryCards = [
-    { label: 'RURAL POPULATION', value: metrics.totalPopulation.toLocaleString(), sub: `${villages.length} Panchayats` },
-    { label: 'TOTAL HOUSEHOLDS', value: metrics.totalHouseholds.toLocaleString(), sub: 'PWA Verified' },
+    { label: 'POPULATION (2011)', value: metrics.totalPopulation.toLocaleString(), sub: `${villages.length} Panchayats` },
+    { label: 'TOTAL HOUSEHOLDS', value: metrics.totalHouseholds.toLocaleString(), sub: 'Census 2011' },
     { label: 'BUDGET UTILIZATION', value: `INR ${metrics.totalSpent.toFixed(1)}L / ${metrics.totalBudget.toFixed(1)}L`, sub: !metrics.totalBudget ? "Allocation unavailable" : `${((metrics.totalSpent / metrics.totalBudget) * 100).toFixed(0)}% Disbursed` },
-    { label: 'DISTRICT DEV INDEX', value: `${metrics.avgDevScore} / 100`, sub: 'Grade A+ Composite' }
+    { label: 'DISTRICT DEV INDEX', value: `${metrics.avgDevScore} / 100`, sub: 'Mean of local scores' }
   ];
 
   summaryCards.forEach((card, idx) => {
@@ -123,7 +123,7 @@ export function generateDistrictReportPDF(
 
   // Table Headers
   const colWidths = [44, 25, 28, 28, 28, 29];
-  const tableHeaders = ['Village / Panchayat', 'Population', 'Water (JJM)', 'Road Quality', 'Dev Score', 'Complaints'];
+  const tableHeaders = ['Village / Panchayat', 'Population', 'Tap water', 'Road Quality', 'Dev Score', 'Complaints'];
 
   doc.setFillColor(30, 41, 59); // Slate 800
   doc.rect(margin, currentY, contentWidth, 7, 'F');
@@ -161,7 +161,7 @@ export function generateDistrictReportPDF(
     x += colWidths[1];
 
     doc.setTextColor(2, 132, 199); // Sky
-    doc.text(`${vil.waterCoveragePct}% Coverage`, x, currentY + 5);
+    doc.text(`${vil.waterCoveragePct}%${vil.sampleSize ? ' n=' + vil.sampleSize : ''}`, x, currentY + 5);
     x += colWidths[2];
 
     doc.setTextColor(71, 85, 105);
@@ -202,7 +202,7 @@ export function generateDistrictReportPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text('Multimodal AI Model Performance', margin + 4, currentY + 7);
+  doc.text('Planning data and assumptions', margin + 4, currentY + 7);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
@@ -211,14 +211,14 @@ export function generateDistrictReportPDF(
   const activeWater = complaints.filter(c => c.category === 'Water').length;
   const activeRoad = complaints.filter(c => c.category === 'Road').length;
   const activeLight = complaints.filter(c => c.category === 'Electricity').length;
-  const criticalCount = complaints.filter(c => c.priorityScore >= 3000).length;
+  const criticalCount = complaints.filter(c => c.status !== 'Resolved' && c.priorityScore >= 3000).length;
 
   const aiStats = [
-    `NLP Multilingual Accuracy: 96.4% across 11 Indian Languages`,
-    `CV Edge Inspection: Automated severity bounding box analysis`,
-    `Average Grievance Triage Latency: 1.8 seconds (Sub-second Edge)`,
+    `Population and households: Census 2011`,
+    `Amenities: Census 2011 or marked samples`,
+    `Roads and budgets include synthetic inputs`,
     `High Priority Escalations (Score >= 3000): ${criticalCount} flagged for SLA`,
-    `Live GeoJSON PostGIS Synchronization: Active (RFC 7946 Compliant)`
+    `Complaint impacts are estimates`
   ];
 
   aiStats.forEach((line, i) => {
@@ -245,7 +245,7 @@ export function generateDistrictReportPDF(
     `Drinking Water (Jal Jeevan Mission): ${activeWater} total grievances`,
     `Road Infrastructure (Pradhan Mantri Gram Sadak): ${activeRoad} grievances`,
     `Solar Street Lighting & Grid Transformers: ${activeLight} grievances`,
-    `PWA Field Survey Geotagging: 100% verified with lat/lng coordinates`,
+    `Locations may be approximate`,
     `Offline Survey Queue: Automatic reconciliation upon network recovery`
   ];
 
@@ -264,13 +264,13 @@ export function generateDistrictReportPDF(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(6, 95, 70); // Emerald 800
-  doc.text('OFFICIAL VERIFICATION & DIGITAL AUDIT TRAIL', margin + 4, currentY + 7);
+  doc.text('SOURCES AND LIMITATIONS', margin + 4, currentY + 7);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(4, 120, 87);
   doc.text(
-    'This analytical document is automatically generated by GramVerse AI Governance Cloud and grounded in real-time PostGIS data, Jal Jeevan Mission telemetry, and GPDP fund utilization ledgers. Certified for administrative monitoring and supervisor review.',
+    'Sources: Census of India 2011, Sehore PCA and HL-14. Local surveys are samples. Scores and financial figures include synthetic assumptions and are for demonstration only.',
     margin + 4,
     currentY + 13,
     { maxWidth: contentWidth - 8 }
@@ -283,7 +283,7 @@ export function generateDistrictReportPDF(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(148, 163, 184);
-  doc.text('GramVerse AI (v1.0.0) | Government of Madhya Pradesh Rural Development Initiative', margin, pageHeight - 8);
+  doc.text('GramVerse AI (v1.0.0) | Planning demonstration', margin, pageHeight - 8);
   doc.text('Page 1 of 1', pageWidth - margin - 15, pageHeight - 8);
 
   // Trigger browser download of PDF
@@ -326,7 +326,7 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
   doc.setFontSize(8.5);
   doc.setTextColor(209, 250, 229);
   doc.text(
-    `Block: ${village.block} | District: ${village.district} | Population: ${village.population.toLocaleString()} | Date: ${new Date().toLocaleDateString('en-IN')}`,
+    `Subdistrict: ${village.block} | District: ${village.district} | Population (2011): ${village.population.toLocaleString()} | Date: ${new Date().toLocaleDateString('en-IN')}`,
     margin,
     33
   );
@@ -342,9 +342,9 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
 
   const cardWidth = (contentWidth - 6) / 3;
   const stats = [
-    { title: 'MODEL VILLAGE SCORE', val: `${village.developmentIndex} / 100`, sub: 'Grade A Panchayat' },
-    { title: 'DRINKING WATER (JJM)', val: `${village.waterCoveragePct}%`, sub: 'Tap Connections Active' },
-    { title: 'ROAD QUALITY INDEX', val: `${village.roadQualityIndex} / 100`, sub: 'All-Weather Connectivity' }
+    { title: 'MODEL VILLAGE SCORE', val: `${village.developmentIndex} / 100`, sub: 'Planning estimate' },
+    { title: 'TAP WATER', val: `${village.waterCoveragePct}%`, sub: village.sampleSize ? 'Sample n=' + village.sampleSize : 'Census 2011' },
+    { title: 'ROAD QUALITY INDEX', val: `${village.roadQualityIndex} / 100`, sub: 'Demo condition index' }
   ];
 
   stats.forEach((s, idx) => {
@@ -392,7 +392,7 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
 
   const villageComplaints = complaints.filter(c => c.villageId === village.id);
 
-  villageComplaints.slice(0, 12).forEach((cmp, i) => {
+  villageComplaints.sort((a,b) => b.priorityScore - a.priorityScore).slice(0, 12).forEach((cmp, i) => {
     const isEven = i % 2 === 0;
     doc.setFillColor(isEven ? 255 : 241, isEven ? 255 : 245, isEven ? 255 : 249);
     doc.rect(margin, currentY, contentWidth, 7, 'F');
@@ -427,12 +427,12 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(6, 95, 70);
-  doc.text('PANCHAYAT SECRETARY DIGITAL SIGN-OFF', margin + 4, currentY + 6);
+  doc.text('SOURCES AND LIMITATIONS', margin + 4, currentY + 6);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(4, 120, 87);
   doc.text(
-    `This report has been reviewed and verified for GPDP 2025 submission by the Gram Panchayat office of ${village.name}. All complaint coordinates have been audited via PostGIS spatial telemetry.`,
+    `Census 2011 baseline for ${village.name}. Local sample data, demo roads and estimated costs are for planning exercises only.`,
     margin + 4,
     currentY + 12,
     { maxWidth: contentWidth - 8 }
@@ -444,7 +444,7 @@ export function generatePanchayatReportPDF(village: Village, complaints: Complai
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(148, 163, 184);
-  doc.text(`GramVerse AI | ${village.name} Gram Panchayat Official Record`, margin, pageHeight - 8);
+  doc.text(`GramVerse AI | ${village.name} Planning demo`, margin, pageHeight - 8);
   doc.text('Page 1 of 1', pageWidth - margin - 15, pageHeight - 8);
 
   const filename = `${village.name}_Gram_Panchayat_Report_${new Date().toISOString().split('T')[0]}.pdf`;

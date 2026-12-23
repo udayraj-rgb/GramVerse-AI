@@ -162,7 +162,7 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
               {village.name} Gram Panchayat Dashboard
             </h1>
             <p className="text-xs text-emerald-100/90 mt-1">
-              Block: <strong>{village.block}</strong> • District: <strong>{village.district}</strong> • Model Village Index: <strong>{village.developmentIndex}/100</strong>
+              Subdistrict: <strong>{village.block}</strong> • District: <strong>{village.district}</strong> • Demo index: <strong>{village.developmentIndex}/100</strong>
             </p>
           </div>
         </div>
@@ -199,19 +199,19 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
       {/* Village Key Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title={storageService.isLive() ? "Surveyed Population" : "Village Population"}
+          title={village.censusCode ? "Population · Census 2011" : "Surveyed Population"}
           value={village.population.toLocaleString()}
-          subtitle={`${village.totalHouseholds} Enrolled Households${village.literacyRate == null ? "" : " · " + village.literacyRate + "% literacy"}`}
+          subtitle={`${village.totalHouseholds} households${village.literacyRate == null ? "" : " · " + village.literacyRate + "% literacy"}`}
           icon={<Users className="w-5 h-5 text-emerald-600" />}
           colorTheme="emerald"
         />
         <StatCard
-          title="JJM Tap Water"
+          title="Tap water"
           value={`${village.waterCoveragePct}%`}
-          subtitle="Household FHTC piped connections"
+          subtitle={village.sampleSize ? `Local sample · ${village.sampleSize} households` : "Census 2011 · Main water source"}
           icon={<Droplets className="w-5 h-5 text-sky-600" />}
           colorTheme="sky"
-          trend={{ value: 'Target 100% by 2027', isPositive: true }}
+          trend={{ value: 'Treated or untreated', isPositive: true }}
         />
         <StatCard
           title="Active Grievances"
@@ -221,7 +221,7 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
           colorTheme="amber"
         />
         <StatCard
-          title="15th FC Grants"
+          title="Demo budget"
           value={village.budgetAllocatedLakhs ? `₹${village.budgetUtilizedLakhs}L` : "—"}
           subtitle={village.budgetAllocatedLakhs ? `Allocated: ₹${village.budgetAllocatedLakhs} Lakhs` : "Allocation unavailable"}
           icon={<FileCheck2 className="w-5 h-5 text-indigo-600" />}
@@ -307,7 +307,7 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
                       <div className="text-[11px] text-slate-500">📍 {item.location.landmark}</div>
 
                       <div className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-1 rounded border border-emerald-100 font-medium flex items-center justify-between">
-                        <span>AI: {item.aiOutput.predictedCategory} ({(item.aiOutput.confidence * 100).toFixed(0)}%)</span>
+                        <span>Match: {item.aiOutput.predictedCategory} ({(item.aiOutput.confidence * 100).toFixed(0)}%)</span>
                         <span className="text-slate-500 font-semibold">{isSelected ? '✓ In View on Map' : 'Click to View on Map'}</span>
                       </div>
                     </div>

@@ -51,7 +51,10 @@ def payload(body, view, citations):
     if view.get("demo_profile"):
         context = {"profile": view["demo_profile"], "publicRecords": view.get("public_records", {})}
         system += (
-            "\nThese are fictional GramVerse demo records. Identify officeholders explicitly as demo "
+            "\nThe profile contains historical Census of India 2011 baselines. Mention the year when using them. "
+            "Use only the census figures for baseline population and household percentages. Never claim they are current. When answering service questions distinguish the historical percentages from small demo sample counts. "
+            "Survey counts, assets, complaints and officials are separate synthetic demo records. "
+            "Never generalize the demo sample to the whole area. Identify officeholders explicitly as demo "
             "entries, never as verified real-world officials. A null sarpanch means no name is recorded. "
             "Never infer names from history or another village. Never mention null, JSON or field names. "
             "For straightforward lookups give a single natural sentence. Say 'in the demo' once, "

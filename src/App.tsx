@@ -67,7 +67,7 @@ export function AppContent() {
       rerender(n => n + 1);
       setAuthSession(session);
       if (!session) setSelectedComplaintForMap(null);
-      if (session && storageService.isLive()) {
+      if (session) {
         const villages = storageService.getVillages();
         setSelectedVillage(old => villages.find(v => v.id === old.id) || villages.find(v => v.id === session.user.villageId) || villages[0]);
         if (storageService.restoring) {

@@ -42,6 +42,10 @@ async def generate_village_development_priorities(
 
     # If already populated in DB, re-rank and return
     if saved_items:
+        for item in saved_items:
+            item.priority_score = calculate_priority_score(
+                item.severity, item.population_affected, item.estimated_cost_lakhs)
+        saved_items.sort(key=lambda row: (-row.priority_score, row.id))
         ranked_responses = []
         for idx, item in enumerate(saved_items, start=1):
             item.rank = idx

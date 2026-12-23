@@ -24,8 +24,14 @@ def test_public_village_answers():
         assert "2 of 5" in result["answer"]
         assert "GramVerse demo" in result["citations"][0]["sourceDoc"]
         assert "3 lack" in ask("And how many lack it?", history=["How many households have tap water?"]).json()["answer"]
-        assert "2,980" in ask("population", "Amlaha").json()["answer"]
-        assert "3,650" in ask("population").json()["answer"]
+        for name, code, people in [("Kothri Kalan","802316","10,526"), ("Metwada","483095","7,800"),
+                                   ("Amlaha","483161","3,715"), ("Bhaunra","483011","5,038"),
+                                   ("Lasudiya Khas","482989","1,642")]:
+            census = ask("What is the population?", name).json()
+            assert people in census["answer"] and "2011" in census["answer"]
+            assert code in census["citations"][0]["sourceDoc"]
+        assert "3,715" in ask("population", "Amlaha").json()["answer"]
+        assert "10,526" in ask("population").json()["answer"]
         assert "3 unresolved" in ask("How many complaints are pending?").json()["answer"]
         assert ask("Show complaint #1").status_code == 204
         assert "Needs Maintenance" in ask("Which road is in the worst condition?").json()["answer"]

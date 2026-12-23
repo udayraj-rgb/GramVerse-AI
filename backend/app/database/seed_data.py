@@ -11,6 +11,9 @@ import logging
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.village_profile import baseline
+from app.services.ai_classifier import classify_complaint_text
+from app.services.priority_planner import calculate_priority_score
 from app.database.session import AsyncSessionLocal
 from app.models.village import Village
 from app.models.infrastructure import Infrastructure
@@ -27,55 +30,55 @@ INITIAL_VILLAGES = [
     {
         "id": 1,
         "name": "Kothri Kalan",
-        "block": "Ashta",
+        "block": baseline("Kothri Kalan")["subdistrict"],
         "district": "Sehore",
         "state": "Madhya Pradesh",
-        "population": 3650,
-        "literacy_rate": 76.5,
+        "population": baseline("Kothri Kalan")["baselinePopulation"],
+        "literacy_rate": baseline("Kothri Kalan")["literacyPercent"],
         "latitude": 23.0722,
         "longitude": 76.8296,
     },
     {
         "id": 2,
         "name": "Amlaha",
-        "block": "Ashta",
+        "block": baseline("Amlaha")["subdistrict"],
         "district": "Sehore",
         "state": "Madhya Pradesh",
-        "population": 2980,
-        "literacy_rate": 78.0,
+        "population": baseline("Amlaha")["baselinePopulation"],
+        "literacy_rate": baseline("Amlaha")["literacyPercent"],
         "latitude": 23.0850,
         "longitude": 76.8850,
     },
     {
         "id": 3,
         "name": "Metwada",
-        "block": "Ashta",
+        "block": baseline("Metwada")["subdistrict"],
         "district": "Sehore",
         "state": "Madhya Pradesh",
-        "population": 2240,
-        "literacy_rate": 69.2,
+        "population": baseline("Metwada")["baselinePopulation"],
+        "literacy_rate": baseline("Metwada")["literacyPercent"],
         "latitude": 23.0610,
         "longitude": 76.8010,
     },
     {
         "id": 4,
         "name": "Bhaunra",
-        "block": "Ashta",
+        "block": baseline("Bhaunra")["subdistrict"],
         "district": "Sehore",
         "state": "Madhya Pradesh",
-        "population": 1850,
-        "literacy_rate": 64.0,
+        "population": baseline("Bhaunra")["baselinePopulation"],
+        "literacy_rate": baseline("Bhaunra")["literacyPercent"],
         "latitude": 23.0450,
         "longitude": 76.8450,
     },
     {
         "id": 5,
         "name": "Lasudiya Khas",
-        "block": "Ashta",
+        "block": baseline("Lasudiya Khas")["subdistrict"],
         "district": "Sehore",
         "state": "Madhya Pradesh",
-        "population": 2150,
-        "literacy_rate": 68.0,
+        "population": baseline("Lasudiya Khas")["baselinePopulation"],
+        "literacy_rate": baseline("Lasudiya Khas")["literacyPercent"],
         "latitude": 23.0180,
         "longitude": 76.7820,
     },
@@ -460,8 +463,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0745,
         "longitude": 76.8330,
         "ai_category": "Road",
-        "ai_confidence": 0.94,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": None,
     },
@@ -473,8 +474,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0715,
         "longitude": 76.8285,
         "ai_category": "Water",
-        "ai_confidence": 0.96,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": "Water",
         "official_remarks": "PHED field engineer alerted. Pump cylinder kit replacement scheduled.",
     },
@@ -486,8 +485,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0720,
         "longitude": 76.8292,
         "ai_category": "Electricity",
-        "ai_confidence": 0.92,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": None,
     },
@@ -499,8 +496,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0726,
         "longitude": 76.8299,
         "ai_category": "Sanitation",
-        "ai_confidence": 0.95,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": "Sanitation",
         "official_remarks": "Cleaned by sanitation team on 22nd Nov. Lime powder sprayed.",
     },
@@ -513,8 +508,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0845,
         "longitude": 76.8842,
         "ai_category": "Water",
-        "ai_confidence": 0.97,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": "Field technician dispatched from Ashta.",
     },
@@ -526,8 +519,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0862,
         "longitude": 76.8860,
         "ai_category": "Road",
-        "ai_confidence": 0.95,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": None,
     },
@@ -540,8 +531,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0618,
         "longitude": 76.8005,
         "ai_category": "Water",
-        "ai_confidence": 0.98,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": None,
     },
@@ -553,8 +542,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0605,
         "longitude": 76.8015,
         "ai_category": "Sanitation",
-        "ai_confidence": 0.94,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": None,
     },
@@ -567,8 +554,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0442,
         "longitude": 76.8458,
         "ai_category": "Road",
-        "ai_confidence": 0.95,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": None,
     },
@@ -581,8 +566,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0192,
         "longitude": 76.7830,
         "ai_category": "Road",
-        "ai_confidence": 0.96,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": "Road maintenance team scheduled.",
     },
@@ -594,8 +577,6 @@ INITIAL_COMPLAINTS = [
         "latitude": 23.0178,
         "longitude": 76.7818,
         "ai_category": "Water",
-        "ai_confidence": 0.95,
-        "model_version": "NLP-TFIDF-v1.4",
         "official_override_category": None,
         "official_remarks": None,
     },
@@ -609,8 +590,6 @@ INITIAL_PRIORITIES = [
         "severity": 4,
         "population_affected": 850,
         "estimated_cost_lakhs": 2.4,
-        "priority_score": 1416.7,
-        "rank": 1,
         "matching_scheme": "PMGSY & Gram Panchayat Tied Fund",
         "status": "proposed",
     },
@@ -621,8 +600,6 @@ INITIAL_PRIORITIES = [
         "severity": 5,
         "population_affected": 420,
         "estimated_cost_lakhs": 0.85,
-        "priority_score": 2470.6,
-        "rank": 2,
         "matching_scheme": "Jal Jeevan Mission (JJM)",
         "status": "proposed",
     },
@@ -633,8 +610,6 @@ INITIAL_PRIORITIES = [
         "severity": 4,
         "population_affected": 320,
         "estimated_cost_lakhs": 1.2,
-        "priority_score": 1066.7,
-        "rank": 3,
         "matching_scheme": "Swachh Bharat Mission (Grameen)",
         "status": "proposed",
     },
@@ -697,6 +672,7 @@ async def seed_initial_data_if_empty(factory=AsyncSessionLocal) -> None:
 
         # 5. Seed Complaints
         for c_data in INITIAL_COMPLAINTS:
+            _, confidence, model_version = classify_complaint_text(c_data["description"])
             lat = c_data["latitude"]
             lon = c_data["longitude"]
             db.add(
@@ -709,16 +685,20 @@ async def seed_initial_data_if_empty(factory=AsyncSessionLocal) -> None:
                     longitude=lon,
                     location=f"SRID=4326;POINT({lon} {lat})",
                     ai_category=c_data["ai_category"],
-                    ai_confidence=c_data["ai_confidence"],
-                    model_version=c_data["model_version"],
+                    ai_confidence=confidence,
+                    model_version=model_version,
                     official_override_category=c_data["official_override_category"],
                     official_remarks=c_data["official_remarks"],
                 )
             )
 
         # 6. Seed Priorities
-        for p_data in INITIAL_PRIORITIES:
-            db.add(DevelopmentPriority(**p_data))
+        projects = [DevelopmentPriority(**row, priority_score=calculate_priority_score(
+            row["severity"], row["population_affected"], row["estimated_cost_lakhs"]))
+            for row in INITIAL_PRIORITIES]
+        for rank, project in enumerate(sorted(projects, key=lambda p: -p.priority_score), 1):
+            project.rank = rank
+            db.add(project)
 
         await db.commit()
         print("Initial database seeding completed successfully.")

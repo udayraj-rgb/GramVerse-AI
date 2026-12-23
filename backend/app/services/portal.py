@@ -69,7 +69,7 @@ def issue(c, v, details):
                 title=d.get("title", c.description[:80]), description=c.description,
                 category=c.official_override_category or category, status=STATUSES.get(c.status, "In Review"),
                 severity=severity, affectedPopulation=pop, estimatedCostLakhs=cost,
-                priorityScore=round(severity * pop / cost, 2), hasPhoto=d.get("hasPhoto", False), hasVoice=d.get("hasVoice", False),
+                priorityScore=round(severity * pop / max(0.1, cost), 1), hasPhoto=d.get("hasPhoto", False), hasVoice=d.get("hasVoice", False),
                 location=dict(**location(c, v), landmark=d.get("landmark", v.name)),
                 createdAt=c.created_at, updatedAt=c.updated_at, panchayatRemarks=c.official_remarks,
                 aiOutput=dict(predictedCategory=d.get("prediction", category), confidence=c.ai_confidence or 0,
@@ -114,6 +114,8 @@ async def snapshot(db, user, villages):
     issues = (await db.execute(query)).all()
     notices = await db.scalars(select(Notice).where(Notice.village_id.in_(villages)).order_by(Notice.id.desc()))
     return dict(
+        seedHouseholdIds=[str(h.id) for h, details in houses if details is None]
+            if official and db.info.get("demo") else [],
         session=dict(isAuthenticated=True, role=user.role, user=dict(id=str(user.id), name=user.name,
                      email=user.email, phone=user.phone, designation=user.role.title(),
                      villageId=str(user.village_id), villageName=villages[user.village_id].name)),

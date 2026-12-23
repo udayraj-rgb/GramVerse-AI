@@ -99,6 +99,24 @@ test('GramBot greets offline and reconnects on the next message', async ({page})
   await expect(page.getByText('No matching browser records.')).toHaveCount(0);
 });
 
+test('browser dashboard uses Census totals and recalculates after a local survey', async ({page}) => {
+  await page.route('**/portal/demo', route => route.abort());
+  await login(page, 'panchayat');
+  const main = page.locator('main');
+  await expect(main).toContainText('Census 2011');
+  await expect(main).toContainText('10.8%');
+  await page.evaluate(() => {
+    const key = 'gramverse_households_data';
+    const existing = JSON.parse(localStorage.getItem(key) || '[]');
+    localStorage.setItem(key, JSON.stringify([...existing, {...existing[0], id:'sample-new',
+      villageId:'vil_kothri', drinkingWaterSource:'Tap Connection'}]));
+    window.dispatchEvent(new Event('gramverse-storage-change'));
+  });
+  await expect(main).toContainText('Local sample');
+  await expect(main).toContainText('100%');
+  await expect(main).toContainText('1952 households');
+});
+
 test('mobile citizen access and browser-only fallback', async ({page}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/portal/demo', route => route.abort());

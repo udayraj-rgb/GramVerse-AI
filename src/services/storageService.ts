@@ -1,5 +1,7 @@
 import { Complaint, Household, InfrastructureAsset, OfflineSurveyRecord, UserRole, Village, PanchayatNotice, AuthSession } from '../types';
 import { MOCK_COMPLAINTS, MOCK_HOUSEHOLDS, MOCK_INFRASTRUCTURE, MOCK_VILLAGES } from '../data/mockData';
+import { AiService } from './aiService';
+import { estimateImpact, priority, villageMetrics } from './scoring.js';
 import { portal, request, PortalError, Snapshot } from './apiService';
 
 const STORAGE_KEYS = {
@@ -394,11 +396,23 @@ class StorageService {
   }
 
   surveyVillages() {
-    return MOCK_VILLAGES.map(v => this.live?.villages.find(row => row.name === v.name) || v);
+    const available = this.getVillages();
+    return MOCK_VILLAGES.map(v => available.find(row => row.name === v.name) || v);
   }
 
   getVillages(): Village[] {
-    return this.live?.villages ?? MOCK_VILLAGES;
+    if (this.live && !this.token.startsWith('demo.')) return this.live.villages;
+    const villages = this.live?.villages ?? MOCK_VILLAGES;
+    const assets = this.getInfrastructure();
+    const issues = this.getComplaints();
+    // Disregard untouched demo households. Never add a sample to Census totals.
+    const surveys = this.getHouseholds().filter(h => {
+      if (this.live) return !this.live.seedHouseholdIds?.includes(h.id);
+      const seed = MOCK_HOUSEHOLDS.find(row => row.id === h.id);
+      return !seed || seed.drinkingWaterSource !== h.drinkingWaterSource ||
+        seed.hasSanitationToilet !== h.hasSanitationToilet || seed.hasElectricity !== h.hasElectricity;
+    });
+    return villages.map(v => villageMetrics(v, surveys, assets, issues));
   }
 
   // Online / Offline Simulation for PWA
@@ -416,13 +430,24 @@ class StorageService {
 
   // Complaints
   getComplaints(): Complaint[] {
-    if (this.live) return this.live.complaints;
-    const saved = localStorage.getItem(STORAGE_KEYS.COMPLAINTS);
-    if (!saved) {
-      localStorage.setItem(STORAGE_KEYS.COMPLAINTS, JSON.stringify(MOCK_COMPLAINTS));
-      return MOCK_COMPLAINTS;
-    }
-    return JSON.parse(saved);
+    const saved = this.live ? null : localStorage.getItem(STORAGE_KEYS.COMPLAINTS);
+    const rows: Complaint[] = this.live?.complaints ?? (saved ? JSON.parse(saved) : MOCK_COMPLAINTS);
+    return rows.map(row => {
+      const c = {...row};
+      const place = MOCK_VILLAGES.find(v => v.name === c.villageName);
+      if (place && this.token.startsWith('demo.') && !c.affectedPopulation) {
+        Object.assign(c, estimateImpact(place, c.category, c.title + ' ' + c.description));
+      }
+      c.priorityScore = priority(c.severity, c.affectedPopulation, c.estimatedCostLakhs);
+      if ((this.token.startsWith('demo.') && !row.affectedPopulation) ||
+          (!this.live && (MOCK_COMPLAINTS.some(seed => seed.id === c.id) ||
+          c.id.startsWith('prop_') || c.aiOutput.modelVersion?.startsWith('Browser')))) {
+        const match = AiService.classifyComplaintNLP(c.title + ' ' + c.description);
+        c.aiOutput = {...c.aiOutput, predictedCategory:match.predictedCategory, confidence:match.confidence,
+          modelVersion:match.modelVersion, reasoning:match.reasoning, cvDetections:[], cvAnalysisSummary:'No image model result.'};
+      }
+      return c;
+    });
   }
 
   async addComplaint(complaint: Complaint) {

@@ -1,5 +1,6 @@
 import type { Complaint, Village, AiPredictionMetadata } from '../types';
 import type { ComplaintDraft } from './complaintGuide';
+import { estimateImpact } from './scoring.js';
 import { AiService } from './aiService';
 import { storageService } from './storageService';
 
@@ -17,10 +18,8 @@ export function buildComplaint(village: Village, draft: Required<ComplaintDraft>
     const gpsLocation = evidence?.gpsLocation ?? {lat:village.center[0], lng:village.center[1]};
     const {voiceUrl, imageUrl, cvDetections:cvFinal = [], cvSummary} = evidence ?? {};
     const nlpFinal = evidence?.prediction ?? AiService.classifyComplaintNLP(description);
-    // Severity & Population estimation for priority calculation
-    const severity = finalCategory === 'Water' ? 5 : finalCategory === 'Road' ? 4 : 3;
-    const pop = finalCategory === 'Water' ? 420 : finalCategory === 'Road' ? 850 : 310;
-    const cost = finalCategory === 'Water' ? 0.35 : finalCategory === 'Road' ? 2.4 : 0.45;
+    const {severity, affectedPopulation:pop, estimatedCostLakhs:cost} =
+      estimateImpact(village, finalCategory, [title, description, landmark].join(' '));
     const { score } = AiService.calculatePriorityScore(severity, pop, cost);
 
     return {

@@ -45,7 +45,7 @@ export const AiPredictionBadge: React.FC<AiPredictionBadgeProps> = ({
             <Sparkles className="w-3.5 h-3.5" />
           </span>
           <div>
-            <span className="text-xs font-semibold text-slate-800">AI NLP Categorization</span>
+            <span className="text-xs font-semibold text-slate-800">Category suggestion</span>
             <span className="text-[10px] text-slate-500 ml-1.5 font-mono">({aiOutput.modelVersion})</span>
           </div>
         </div>
@@ -56,7 +56,7 @@ export const AiPredictionBadge: React.FC<AiPredictionBadgeProps> = ({
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-            <ShieldCheck className="w-3 h-3" /> AI Validated
+            <ShieldCheck className="w-3 h-3" /> Suggested
           </span>
         )}
       </div>
@@ -75,7 +75,7 @@ export const AiPredictionBadge: React.FC<AiPredictionBadgeProps> = ({
               </span>
             )}
           </span>
-          <span className="font-mono font-semibold text-slate-700">{confidencePct}% confidence</span>
+          <span className="font-mono font-semibold text-slate-700">{confidencePct}% match</span>
         </div>
 
         <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">

@@ -133,7 +133,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
       }
       if (!active) return;
       setNlpPrediction(pred.predictedCategory ? pred : null);
-      if (!manual.current && pred.predictedCategory) setSelectedCategory(pred.predictedCategory);
+      if (!manual.current && pred.predictedCategory && pred.confidence > 0) setSelectedCategory(pred.predictedCategory);
     }, 320);
     return () => { active = false; clearTimeout(timer); };
   }, [title, description]);
@@ -531,7 +531,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
         if (prediction.predictedCategory) nlpFinal = prediction;
       } catch { /* Keep the visible suggestion if the model is unavailable. */ }
     }
-    const finalCategory = manual.current ? selectedCategory : nlpFinal.predictedCategory || selectedCategory;
+    const finalCategory = manual.current || !nlpFinal.confidence ? selectedCategory : nlpFinal.predictedCategory || selectedCategory;
     const cvFinal = cvDetections;
 
     const newComplaint = buildComplaint(village, {title, description, landmark, category:finalCategory}, {
@@ -577,7 +577,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
               <span className="font-bold text-slate-900">{successSubmitted.category}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">NLP Confidence:</span>
+              <span className="text-slate-500">Category match:</span>
               <span className="font-mono font-bold text-emerald-700">
                 {(successSubmitted.aiOutput.confidence * 100).toFixed(1)}%
               </span>

@@ -86,9 +86,25 @@ def answer(view, message, history, schemes):
             text = (f"Demo record ke hisaab se {name} ke sarpanch {leader} hain." if leader
                     else f"Demo record mein {name} ke sarpanch ka naam nahi hai.")
         return delivery([kpi("Panchayat profile", text)])
-    if profile and match(r"\b(?:district|block|state|tehsil)\b|जिला|ज़िला|ब्लॉक"):
-        return delivery([kpi("Village profile", f"{name} · {profile['block']} block, "
-                             f"{profile['district']} district, {profile['state']}.")])
+    if profile and not match(r"survey|सर्वे|complaint|शिकायत") and match(
+            r"population|literacy|जनसंख्या|आबादी|साक्षरता|abaadi|abadi|census|जनगणना|district|block|tehsil|subdistrict|जिला|ब्लॉक|total households|how many households (?:are|in)|coverage|percentage|प्रतिशत"):
+        p = profile
+        info = (f"{p['censusName']}, {p['subdistrict']}, {p['district']} · Census 2011. "
+                f"Population {p['baselinePopulation']:,}, households {p['censusHouseholds']:,}, "
+                f"literacy (7+) {p['literacyPercent']}%. Tap water {p['tapWaterPercent']}%, "
+                f"electric lighting {p['electricLightingPercent']}%, latrine on premises {p['latrinePercent']}%.")
+        if hi:
+            info = (f"जनगणना 2011 · {p['censusName']} की जनसंख्या {p['baselinePopulation']:,}, "
+                    f"परिवार {p['censusHouseholds']:,}, साक्षरता {p['literacyPercent']}%, नल का पानी {p['tapWaterPercent']}%, "
+                    f"बिजली से रोशनी {p['electricLightingPercent']}%, परिसर में शौचालय {p['latrinePercent']}%।")
+        elif roman:
+            info = (f"Census 2011 ke mutabik {p['censusName']} ki abadi {p['baselinePopulation']:,} thi. "
+                    f"Parivar {p['censusHouseholds']:,}, saksharta {p['literacyPercent']}%, nal ka pani {p['tapWaterPercent']}%, "
+                    f"bijli se roshni {p['electricLightingPercent']}%, ghar mein shauchalay {p['latrinePercent']}%.")
+        doc = document("KPI-Census-" + p["censusCode"], "Census of India 2011", info)
+        result = delivery([doc])
+        result["citations"][0]["sourceDoc"] = f"ORGI · PCA + HL-14 · {p['censusCode']}"
+        return result
     if re.fullmatch(r"(hi|hey|hello|namaste|नमस्ते|हेलो|thanks|thank you)[!.? ]*", latest):
         if hi:
             return delivery([], "नमस्ते! आप गाँव की सेवाओं, सर्वेक्षण या शिकायत की स्थिति के बारे में पूछ सकते हैं।")

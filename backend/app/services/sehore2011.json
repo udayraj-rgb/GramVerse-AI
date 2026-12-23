@@ -1,0 +1,72 @@
+{
+  "Kothri Kalan": {
+    "code": "802316",
+    "censusName": "Kothri (NP)",
+    "subdistrict": "Ashta",
+    "residence": "Urban",
+    "households": 1952,
+    "population": 10526,
+    "underSeven": 1517,
+    "literate": 6513,
+    "tapTreated": 10.3,
+    "tapUntreated": 0.5,
+    "electricity": 95.5,
+    "sanitation": 21.7
+  },
+  "Amlaha": {
+    "code": "483161",
+    "censusName": "Amlaha",
+    "subdistrict": "Ichhawar",
+    "residence": "Rural",
+    "households": 758,
+    "population": 3715,
+    "underSeven": 523,
+    "literate": 2381,
+    "tapTreated": 4.1,
+    "tapUntreated": 1.5,
+    "electricity": 89.3,
+    "sanitation": 33.8
+  },
+  "Metwada": {
+    "code": "483095",
+    "censusName": "Metwara",
+    "subdistrict": "Jawar",
+    "residence": "Rural",
+    "households": 1547,
+    "population": 7800,
+    "underSeven": 915,
+    "literate": 4799,
+    "tapTreated": 0.8,
+    "tapUntreated": 0.4,
+    "electricity": 88.2,
+    "sanitation": 39.8
+  },
+  "Bhaunra": {
+    "code": "483011",
+    "censusName": "Bhonra",
+    "subdistrict": "Ashta",
+    "residence": "Rural",
+    "households": 1060,
+    "population": 5038,
+    "underSeven": 659,
+    "literate": 2822,
+    "tapTreated": 1.7,
+    "tapUntreated": 14.6,
+    "electricity": 80.3,
+    "sanitation": 10.9
+  },
+  "Lasudiya Khas": {
+    "code": "482989",
+    "censusName": "Lasudiya Khas",
+    "subdistrict": "Ashta",
+    "residence": "Rural",
+    "households": 387,
+    "population": 1642,
+    "underSeven": 218,
+    "literate": 1005,
+    "tapTreated": 0.0,
+    "tapUntreated": 0.0,
+    "electricity": 97.9,
+    "sanitation": 42.6
+  }
+}

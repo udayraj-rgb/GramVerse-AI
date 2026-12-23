@@ -282,7 +282,7 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span className="text-slate-600">
-                      AI Categorized: <strong>{cmp.aiOutput.predictedCategory}</strong> ({(cmp.aiOutput.confidence * 100).toFixed(0)}%)
+                      Category match: <strong>{cmp.aiOutput.predictedCategory}</strong> ({(cmp.aiOutput.confidence * 100).toFixed(0)}%)
                     </span>
                     {cmp.aiOutput.isOverridden && (
                       <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-sm font-semibold">

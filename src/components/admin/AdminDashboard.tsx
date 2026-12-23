@@ -110,7 +110,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const exportVillagesCSV = () => {
-    const headers = ['Village Name', 'Block', 'District', 'Population', 'Households', 'Water %', 'Electricity %', 'Sanitation %', 'Dev Index', 'Road Quality', 'Active Issues', 'Budget Allocated (Lakhs)', 'Budget Utilized (Lakhs)'];
+    const headers = ['Village Name', 'Subdistrict', 'District', 'Population', 'Households', 'Water %', 'Electricity %', 'Sanitation %', 'Dev Index', 'Road Quality', 'Active Issues', 'Budget Allocated (Lakhs)', 'Budget Utilized (Lakhs)', 'Census 2011 code', 'Census name', 'Amenities basis', 'Road basis', 'Budget basis'];
     const rows = villages.map(v => [
       `"${v.name}"`,
       `"${v.block}"`,
@@ -124,7 +124,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       v.roadQualityIndex,
       v.activeComplaints,
       v.budgetAllocatedLakhs,
-      v.budgetUtilizedLakhs
+      v.budgetUtilizedLakhs,
+      v.censusCode || '', v.censusName || '', v.sampleSize ? 'Sample n=' + v.sampleSize : 'Census 2011',
+      v.roadCount ? 'Demo assets' : 'Synthetic proxy', 'Synthetic'
     ]);
     const csvContent = "data:text/csv;charset=utf-8," + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
     const encodedUri = encodeURI(csvContent);
@@ -174,10 +176,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <Building2 className="w-3.5 h-3.5" /> District & Block Administration Portal
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight">
-              {activeVillage.district} District Overview ({blocks.join(", ")} Block)
+              {activeVillage.district} District Overview ({blocks.join(", ")} subdistricts)
             </h1>
             <p className="text-xs text-indigo-200 mt-1 max-w-xl">
-              Multi-village monitoring, comparative infrastructure metrics, AI grievance trends and development rankings across Panchayats.
+              Census 2011 baseline · Local samples where marked · Demo roads, budgets and grievances
             </p>
           </div>
         </div>
@@ -186,7 +188,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <button
             onClick={handleExportReport}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs shadow-md hover:shadow-lg transition cursor-pointer"
-            title="Download official District Analytics Dossier in PDF format"
+            title="Download district planning report"
           >
             <Download className="w-4 h-4" /> Download District Dossier (PDF)
           </button>
@@ -199,17 +201,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Aggregate Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              title={storageService.isLive() ? "Surveyed Population" : "Total Rural Population"}
+              title={villages[0]?.censusCode ? "Population · Census 2011" : "Surveyed Population"}
               value={totalPopulation.toLocaleString()}
-              subtitle={`Across ${villages.length} tracked Panchayats`}
+              subtitle={`Across ${villages.length} locations`}
               icon={<Users className="w-5 h-5 text-indigo-600" />}
               colorTheme="indigo"
-              trend={{ value: totalHouseholds + ' enrolled households', isPositive: true }}
+              trend={{ value: totalHouseholds + ' households', isPositive: true }}
             />
             <StatCard
               title="District Dev Index"
               value={`${avgDevScore}/100`}
-              subtitle="Composite infrastructure score"
+              subtitle="Mean of local development scores"
               icon={<TrendingUp className="w-5 h-5 text-emerald-600" />}
               colorTheme="emerald"
               trend={{ value: infrastructure.length + ' registered assets', isPositive: true }}
@@ -217,7 +219,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <StatCard
               title="Fund Utilization"
               value={`₹${totalSpent.toFixed(1)}L / ₹${totalBudget.toFixed(1)}L`}
-              subtitle={!totalBudget ? "Allocation unavailable" : `${((totalSpent / totalBudget) * 100).toFixed(0)}% 15th FC Grants deployed`}
+              subtitle={!totalBudget ? "Allocation unavailable" : `${((totalSpent / totalBudget) * 100).toFixed(0)}% of demo funds used`}
               icon={<FileSpreadsheet className="w-5 h-5 text-sky-600" />}
               colorTheme="sky"
             />
@@ -283,7 +285,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="text-xs font-medium border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 outline-hidden"
                 >
                   <option value="all">All Panchayats ({activeVillage.district})</option>
-                  {blocks.map(b => <option key={b} value={b}>{b} Block</option>)}
+                  {blocks.map(b => <option key={b} value={b}>{b}</option>)}
                 </select>
               </div>
             </div>
@@ -293,7 +295,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <thead className="bg-slate-50 text-slate-500 uppercase font-semibold border-b border-slate-100 text-[11px]">
                   <tr>
                     <th className="px-5 py-3">Rank & Village</th>
-                    <th className="px-4 py-3">Block</th>
+                    <th className="px-4 py-3">Subdistrict</th>
                     <th className="px-4 py-3">Population / HH</th>
                     <th className="px-4 py-3">Development Index</th>
                     <th className="px-4 py-3">Water Coverage</th>
@@ -314,7 +316,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }`}>
                               #{idx + 1}
                             </span>
-                            <span className="font-bold text-slate-900">{vil.name}</span>
+                            <span className="font-bold text-slate-900" title={vil.censusCode && `Census 2011 · ${vil.censusName} · ${vil.censusCode}`}>{vil.name}</span>
                           </div>
                         </td>
                         <td className="px-4 py-3.5 text-slate-600">{vil.block}</td>
@@ -336,7 +338,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <span className={`font-semibold ${
                             vil.waterCoveragePct >= 75 ? 'text-emerald-700' : 'text-amber-700'
                           }`}>
-                            {vil.waterCoveragePct}%
+                            {vil.waterCoveragePct}%{vil.sampleSize ? ' · n=' + vil.sampleSize : ''}
                           </span>
                         </td>
                         <td className="px-4 py-3.5 text-slate-700 font-medium">
@@ -454,17 +456,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span>Water Infrastructure Gap</span>
               </div>
               <p className="text-xs text-sky-800 leading-relaxed">
-                <strong>{lowestWater.name} GP</strong> reports lowest tap water coverage ({lowestWater.waterCoveragePct}%). Recommended 15th FC Grants deployment for Jal Jeevan Mission pipeline extension.
+                <strong>{lowestWater.name} GP</strong> has the lowest displayed tap-water share ({lowestWater.waterCoveragePct}%). Check current conditions before allocating funds.
               </p>
             </div>
 
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
               <div className="flex items-center gap-2 text-emerald-900 font-bold text-xs mb-1">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Top Performing Panchayat</span>
+                <span>Highest demo index</span>
               </div>
               <p className="text-xs text-emerald-800 leading-relaxed">
-                <strong>{leader.name} GP</strong> leads {leader.district} District with {leader.developmentIndex} composite development score and {leader.electricityCoveragePct}% electricity coverage.
+                <strong>{leader.name} GP</strong> leads the five demo areas with {leader.developmentIndex} composite development score and {leader.electricityCoveragePct}% electricity coverage.
               </p>
             </div>
 
@@ -515,7 +517,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <td className="px-5 py-3.5 font-bold text-slate-900">{v.name}</td>
                       <td className="px-4 py-3.5 text-slate-600">{v.population.toLocaleString()} ({v.totalHouseholds} HH)</td>
                       <td className="px-4 py-3.5 font-bold text-indigo-700">{v.developmentIndex}/100</td>
-                      <td className="px-4 py-3.5">{v.waterCoveragePct}%</td>
+                      <td className="px-4 py-3.5">{v.waterCoveragePct}%{v.sampleSize ? ' · n=' + v.sampleSize : ''}</td>
                       <td className="px-4 py-3.5">{v.electricityCoveragePct}%</td>
                       <td className="px-4 py-3.5">{v.sanitationCoveragePct}%</td>
                       <td className="px-4 py-3.5">{v.roadQualityIndex}/100</td>
@@ -549,7 +551,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <h3 className="font-bold text-sm text-slate-900">District Analytics Dossier (PDF)</h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Comprehensive district overview certified for administrative monitoring, 15th FC Grants audit, and state review. Grounded in PostGIS telemetry.
+                  Census 2011, local indicators and simulated budget estimates for planning.
                 </p>
                 <div className="space-y-1 text-[11px] text-slate-600 pt-2 border-t border-slate-100">
                   <div>• Includes all 5 tracked Gram Panchayats</div>
@@ -574,7 +576,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <h3 className="font-bold text-sm text-slate-900">Panchayat GPDP 2025 Dossier</h3>
                 <p className="text-xs text-slate-500 leading-relaxed">
-                  Export village-specific GPDP submission document with Sarpanch certification block and prioritized civic project schedule.
+                  Export the local planning scores and ranked project schedule.
                 </p>
 
                 <div className="pt-2">
@@ -586,7 +588,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     {villages.map(v => (
                       <option key={v.id} value={v.id}>
-                        {v.name} GP ({v.block} Block)
+                        {v.name} GP ({v.block} subdistricts)
                       </option>
                     ))}
                   </select>
@@ -651,7 +653,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <div className="flex items-center gap-2 text-xs">
               <span className="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-400/30">
-                ● 100% Cryptographic Checksum Verified
+                ● Census 2011 and demo estimates
               </span>
             </div>
           </div>

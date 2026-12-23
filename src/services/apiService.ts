@@ -2,6 +2,7 @@ import type { AuthSession, Village, Complaint, Household, InfrastructureAsset, P
 
 export interface Snapshot {
   session: AuthSession;
+  seedHouseholdIds?: string[];
   villages: Village[];
   complaints: (Complaint & { hasPhoto?: boolean })[];
   households: Household[];

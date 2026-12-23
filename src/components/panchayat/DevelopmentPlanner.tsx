@@ -143,8 +143,8 @@ export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village 
       updatedAt: new Date().toISOString(),
       aiOutput: {
         predictedCategory: proposalCategory,
-        confidence: 0.98,
-        reasoning: `Formula: (${sandboxSeverity} × ${sandboxPopulation}) ÷ ${sandboxCost}L = ${sandboxResult.score}. Tier: ${sandboxResult.tier}. Verified against GPDP 2025-26 guidelines.`,
+        confidence: AiService.classifyComplaintNLP(proposalTitle).confidence,
+        reasoning: `Formula: (${sandboxSeverity} × ${sandboxPopulation}) ÷ ${sandboxCost}L = ${sandboxResult.score}. Tier: ${sandboxResult.tier}. Scenario based on entered values.`,
         modelVersion: 'GPDP-Formula-v2',
         timestamp: new Date().toISOString(),
         cvDetections: []
@@ -215,7 +215,7 @@ export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village 
             Village Development Priority Planner ({village.name} GP)
           </h2>
           <p className="text-xs text-slate-500 max-w-xl">
-            Simulate hypothetical projects during Gram Sabha meetings, compute transparent priority scores, and commit approved works directly into the GPDP Action Register.
+            Score proposals using your inputs. Grievance severity, reach and costs are scenario estimates, not field measurements.
           </p>
         </div>
 
@@ -445,7 +445,7 @@ export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village 
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Strictly isolated to {village.name}. Automatically sorted by priority score for Gram Sabha fund sanction.
+              {village.name} · Ranked by estimated impact per lakh. Verify inputs before funding.
             </p>
           </div>
           <span className="text-xs font-bold text-slate-700 bg-white border border-slate-200 px-3 py-1 rounded-xl shadow-2xs self-start sm:self-auto">

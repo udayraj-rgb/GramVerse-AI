@@ -64,10 +64,10 @@ export function browserAnswer(village: Village, query: string, history: string[]
         ['Critical Repair','Needs Maintenance','Good'].indexOf(b.condition))
       .slice(0,4).forEach(a => add(a.id, a.name, a.name + ' · ' + a.condition));
   } else if (/population|households/.test(q)) {
-    if (hi) add(village.id, 'गाँव', village.name + ' की जनसंख्या ' + village.population + ' है। कुल परिवार ' + village.totalHouseholds + ' हैं।');
-    else add(village.id, 'Village profile', village.name + ' · Population ' + village.population + ', households ' + village.totalHouseholds);
+    if (hi) add(village.id, 'गाँव', 'जनगणना 2011 · ' + village.name + ' की जनसंख्या ' + village.population + ' है। कुल परिवार ' + village.totalHouseholds + ' हैं।');
+    else add(village.id, 'Village profile', 'Census 2011 · ' + village.name + ' · Population ' + village.population + ', households ' + village.totalHouseholds);
   } else if (/budget|grant/.test(q)) {
-    add(village.id, 'Budget', `₹${village.budgetUtilizedLakhs} lakh used out of ₹${village.budgetAllocatedLakhs} lakh.`);
+    add(village.id, 'Demo budget', `Synthetic · ₹${village.budgetUtilizedLakhs} lakh used out of ₹${village.budgetAllocatedLakhs} lakh.`);
   }
   if (!citations.length && roman) return local('Mujhe is device ke record mein yeh jaankari nahi mili.');
   if (!citations.length) return local(hi ? "उपलब्ध रिकॉर्ड में यह जानकारी नहीं मिली।" : "I can’t answer that from the records on this device. Try asking about water supply, roads or village schemes.");

@@ -84,10 +84,6 @@ async def public_answer(body: Question, response: Response, request: Request):
             specific = document("Register-" + vid, "Village complaint register",
                                 f"{v.name} में {count} {status} शिकायतें हैं।" if hi else
                                 f"{v.name} has {count} {label} complaints.")
-        elif re.search(r"population|जनसंख्या|abaadi|abadi", q) and "survey" not in q:
-            specific = document("KPI-" + vid, "Village profile",
-                                f"रिकॉर्ड के अनुसार {v.name} की मूल जनसंख्या {v.population:,} है।" if hi else
-                                f"The baseline population of {v.name} is {v.population:,}.")
         h = Household
         fields = (h.water_tap_available, h.electricity_available, h.toilet_available)
         count, residents, water, electricity, toilets = (await db.execute(
@@ -116,7 +112,8 @@ async def public_answer(body: Question, response: Response, request: Request):
             return Response(status_code=204)
         local["engine"] = "FastAPI · Demo records"
         for citation in local["citations"]:
-            citation["sourceDoc"] = f"GramVerse demo / {v.name} / {citation['id']}"
+            if not citation["id"].startswith("KPI-Census"):
+                citation["sourceDoc"] = f"GramVerse demo / {v.name} / {citation['id']}"
     if body.stream:
         return await respond(request, body, view, local)
     return local

@@ -1,3 +1,5 @@
+import { classifyComplaintNLP } from '../services/categoryMatch';
+import { priority, villageMetrics } from '../services/scoring.js';
 import { Village, Scheme, Complaint, Household, InfrastructureAsset, User } from '../types';
 
 export const MOCK_USERS: Record<string, User> = {
@@ -39,22 +41,12 @@ export const MOCK_USERS: Record<string, User> = {
   }
 };
 
-export const MOCK_VILLAGES: Village[] = [
+export const DEMO_PLACES = [
   {
     id: 'vil_kothri',
     name: 'Kothri Kalan',
-    block: 'Ashta',
     district: 'Sehore',
     state: 'Madhya Pradesh',
-    population: 3650,
-    totalHouseholds: 590,
-    waterCoveragePct: 76,
-    electricityCoveragePct: 93,
-    sanitationCoveragePct: 82,
-    roadQualityIndex: 71,
-    developmentIndex: 82.5,
-    activeComplaints: 6,
-    resolvedComplaints: 38,
     budgetAllocatedLakhs: 52.0,
     budgetUtilizedLakhs: 41.5,
     center: [23.0722, 76.8296]
@@ -62,18 +54,8 @@ export const MOCK_VILLAGES: Village[] = [
   {
     id: 'vil_amlaha',
     name: 'Amlaha',
-    block: 'Ashta',
     district: 'Sehore',
     state: 'Madhya Pradesh',
-    population: 2980,
-    totalHouseholds: 470,
-    waterCoveragePct: 81,
-    electricityCoveragePct: 95,
-    sanitationCoveragePct: 88,
-    roadQualityIndex: 78,
-    developmentIndex: 84.0,
-    activeComplaints: 4,
-    resolvedComplaints: 31,
     budgetAllocatedLakhs: 44.0,
     budgetUtilizedLakhs: 36.2,
     center: [23.0850, 76.8850]
@@ -81,18 +63,8 @@ export const MOCK_VILLAGES: Village[] = [
   {
     id: 'vil_metwada',
     name: 'Metwada',
-    block: 'Ashta',
     district: 'Sehore',
     state: 'Madhya Pradesh',
-    population: 2240,
-    totalHouseholds: 360,
-    waterCoveragePct: 62,
-    electricityCoveragePct: 89,
-    sanitationCoveragePct: 68,
-    roadQualityIndex: 60,
-    developmentIndex: 71.2,
-    activeComplaints: 9,
-    resolvedComplaints: 22,
     budgetAllocatedLakhs: 34.0,
     budgetUtilizedLakhs: 25.8,
     center: [23.0610, 76.8010]
@@ -100,18 +72,8 @@ export const MOCK_VILLAGES: Village[] = [
   {
     id: 'vil_bhaunra',
     name: 'Bhaunra',
-    block: 'Ashta',
     district: 'Sehore',
     state: 'Madhya Pradesh',
-    population: 1850,
-    totalHouseholds: 295,
-    waterCoveragePct: 54,
-    electricityCoveragePct: 86,
-    sanitationCoveragePct: 62,
-    roadQualityIndex: 52,
-    developmentIndex: 64.0,
-    activeComplaints: 11,
-    resolvedComplaints: 15,
     budgetAllocatedLakhs: 26.0,
     budgetUtilizedLakhs: 18.0,
     center: [23.0450, 76.8450]
@@ -119,23 +81,15 @@ export const MOCK_VILLAGES: Village[] = [
   {
     id: 'vil_lasudiya',
     name: 'Lasudiya Khas',
-    block: 'Ashta',
     district: 'Sehore',
     state: 'Madhya Pradesh',
-    population: 2150,
-    totalHouseholds: 340,
-    waterCoveragePct: 65,
-    electricityCoveragePct: 91,
-    sanitationCoveragePct: 72,
-    roadQualityIndex: 64,
-    developmentIndex: 73.5,
-    activeComplaints: 5,
-    resolvedComplaints: 26,
     budgetAllocatedLakhs: 32.0,
     budgetUtilizedLakhs: 24.5,
     center: [23.0180, 76.7820]
   }
 ];
+
+export const MOCK_VILLAGES: Village[] = DEMO_PLACES.map(v => villageMetrics(v, [], [], []));
 
 export const MOCK_SCHEMES: Scheme[] = [
   {
@@ -237,7 +191,7 @@ export const MOCK_SCHEMES: Scheme[] = [
   }
 ];
 
-export const MOCK_COMPLAINTS: Complaint[] = [
+const cases: Omit<Complaint, 'priorityScore' | 'aiOutput'>[] = [
   {
     id: 'cmp_001',
     citizenId: 'usr_citizen_01',
@@ -249,7 +203,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The main link road leading to Govt Middle School has developed two large potholes after recent monsoon downpours. School bus and agricultural tractors struggle to pass, risking school children accidents.',
     category: 'Road',
     status: 'In Review',
-    priorityScore: 1416.7, // (4 * 850) / 2.4
     severity: 4,
     affectedPopulation: 850,
     estimatedCostLakhs: 2.4,
@@ -261,19 +214,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-18T10:14:00Z',
     updatedAt: '2026-11-19T14:30:00Z',
-    aiOutput: {
-      predictedCategory: 'Road',
-      confidence: 0.964,
-      reasoning: 'NLP detected keywords: "road", "potholes", "school bus", "tractors", "accidents". Highest semantic similarity with Road Infrastructure category.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-18T10:14:05Z',
-      isOverridden: false,
-      cvDetections: [
-        { label: 'Deep Asphalt Pothole', confidence: 0.92, description: 'Localized pavement depression (~45cm diameter, 12cm depth) with loose subgrade' },
-        { label: 'Water Pooling', confidence: 0.88, description: 'Moisture ingress detected along edges causing structural degradation' }
-      ],
-      cvAnalysisSummary: 'AI CV Model identified deep surface cavity compromising vehicular transit.'
-    },
     panchayatRemarks: 'Site inspection completed by JE Mukesh. Estimating tar-patching and drain culvert extension.'
   },
   {
@@ -287,7 +227,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The India Mark II public handpump near Ward 4 community hall has had loose casing for 5 days. Water is muddy, red rusted and unusable for cooking or drinking.',
     category: 'Water',
     status: 'Work Order',
-    priorityScore: 6000.0, // (5 * 420) / 0.35
     severity: 5,
     affectedPopulation: 420,
     estimatedCostLakhs: 0.35,
@@ -299,19 +238,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-17T09:20:00Z',
     updatedAt: '2026-11-19T11:00:00Z',
-    aiOutput: {
-      predictedCategory: 'Water',
-      confidence: 0.948,
-      reasoning: 'NLP identified terms: "handpump", "drinking water", "mud", "rusty", "cooking". Highest probability assigned to Water Supply.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-17T09:20:03Z',
-      isOverridden: false,
-      cvDetections: [
-        { label: 'Handpump Cylinder Corrosion', confidence: 0.91, description: 'Surface oxidation and mechanical wear on handle joint' },
-        { label: 'Stagnant Water Pool', confidence: 0.85, description: 'Missing soak-pit drainage leading to wastewater pooling' }
-      ],
-      cvAnalysisSummary: 'Water asset mechanical malfunction and contamination risk.'
-    },
     panchayatRemarks: 'Work order #WO-2026-89 issued to PHED mechanic for cylinder replacement.'
   },
   {
@@ -325,7 +251,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The Gram Panchayat solar streetlight installed at the village crossroads has been non-functional for 2 weeks. The junction enclosure hangs open and wires are cut.',
     category: 'Electricity',
     status: 'Submitted',
-    priorityScore: 2066.6, // (3 * 310) / 0.45
     severity: 3,
     affectedPopulation: 310,
     estimatedCostLakhs: 0.45,
@@ -337,19 +262,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-19T16:45:00Z',
     updatedAt: '2026-11-19T16:45:00Z',
-    aiOutput: {
-      predictedCategory: 'Electricity',
-      confidence: 0.931,
-      reasoning: 'NLP identified key tokens: "solar streetlight", "unlit", "wires", "battery box". Classified under Electricity / Energy.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-19T16:45:04Z',
-      isOverridden: false,
-      cvDetections: [
-        { label: 'Electrical Enclosure Breach', confidence: 0.87, description: 'Tampered battery casing with exposed low-voltage wiring' },
-        { label: 'Photovoltaic Luminaire', confidence: 0.94, description: 'Solar LED luminaire mounted on pole' }
-      ],
-      cvAnalysisSummary: 'Power hardware failure detected requiring battery and cable rewiring.'
-    }
   },
   {
     id: 'cmp_004',
@@ -362,7 +274,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'Rain seepage through old slab in the ANM medicine store room is damaging vaccine ice-lined refrigerator cables and dressing supplies.',
     category: 'Health',
     status: 'Work Order',
-    priorityScore: 2666.6, // (4 * 1200) / 1.8
     severity: 4,
     affectedPopulation: 1200,
     estimatedCostLakhs: 1.8,
@@ -374,18 +285,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1584467735815-f778f274e296?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-16T11:10:00Z',
     updatedAt: '2026-11-18T15:20:00Z',
-    aiOutput: {
-      predictedCategory: 'Health',
-      confidence: 0.952,
-      reasoning: 'NLP identified: "health sub-center", "medicine room", "vaccine", "ANM". Classified under Public Health infrastructure.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-16T11:10:04Z',
-      isOverridden: false,
-      cvDetections: [
-        { label: 'Moisture Wall Efflorescence', confidence: 0.86, description: 'Plaster dampness and water seepage markings on masonry ceiling' }
-      ],
-      cvAnalysisSummary: 'Building structural water-leakage affecting healthcare cold-chain room.'
-    },
     panchayatRemarks: 'Funds sanctioned under 15th Finance Commission Untied Grant for waterproof polymer coating.'
   },
   {
@@ -399,7 +298,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The open brick drain gets blocked by plastic and organic waste from the market, causing foul smelling stagnant water on the pedestrian walkway.',
     category: 'Sanitation',
     status: 'Resolved',
-    priorityScore: 1800.0, // (3 * 600) / 1.0
     severity: 3,
     affectedPopulation: 600,
     estimatedCostLakhs: 1.0,
@@ -411,18 +309,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1618060932014-4deda4932554?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-12T08:00:00Z',
     updatedAt: '2026-11-15T17:00:00Z',
-    aiOutput: {
-      predictedCategory: 'Sanitation',
-      confidence: 0.915,
-      reasoning: 'NLP identified terms: "drainage", "overflow", "stagnant water", "foul smell". Categorized as Sanitation / Drainage.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-12T08:00:03Z',
-      isOverridden: false,
-      cvDetections: [
-        { label: 'Blocked Drainage Trench', confidence: 0.89, description: 'Solid waste accumulation impeding gravity flow of greywater' }
-      ],
-      cvAnalysisSummary: 'Drainage blockage with hygiene hazard in high footfall commercial zone.'
-    },
     panchayatRemarks: 'Cleaned by sanitation team on 15 Nov. Cement slabs installed over the open drain.'
   },
   // Amlaha Complaints (Ashta Block)
@@ -437,7 +323,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The 7.5 HP submersible pump installed at Amlaha community tank has burnt due to voltage fluctuations. Over 400 households have had no drinking water supply for 3 days.',
     category: 'Water',
     status: 'In Review',
-    priorityScore: 5000.0,
     severity: 5,
     affectedPopulation: 400,
     estimatedCostLakhs: 0.4,
@@ -449,15 +334,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-20T08:30:00Z',
     updatedAt: '2026-11-21T10:15:00Z',
-    aiOutput: {
-      predictedCategory: 'Water',
-      confidence: 0.97,
-      reasoning: 'NLP identified: "submersible pump", "community tank", "voltage fluctuations", "no drinking water". Classified as Water Supply crisis.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-20T08:30:05Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Pump Motor Burnout', confidence: 0.93, description: 'Motor winding burnout and electrical breaker trip' }]
-    },
     panchayatRemarks: 'Field technician deputed from Ashta tehsil headquarters. Replacement pump en route.'
   },
   {
@@ -471,7 +347,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'Heavy grain transport trucks and monsoon water flow have washed away 60 meters of road shoulder near the Krishi Upaj Mandi sub-yard, causing risk of truck overturn.',
     category: 'Road',
     status: 'Submitted',
-    priorityScore: 1800.0,
     severity: 4,
     affectedPopulation: 450,
     estimatedCostLakhs: 1.0,
@@ -483,15 +358,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-21T12:00:00Z',
     updatedAt: '2026-11-21T12:00:00Z',
-    aiOutput: {
-      predictedCategory: 'Road',
-      confidence: 0.95,
-      reasoning: 'NLP identified terms: "road shoulder", "eroded", "Krishi Upaj Mandi", "truck overturn". Classified under Road Infrastructure.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-21T12:00:04Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Road Shoulder Erosion', confidence: 0.89, description: 'Subgrade washout along outer curve of bituminous carriageway' }]
-    }
   },
   {
     id: 'cmp_aml_003',
@@ -504,7 +370,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'An 11kV agricultural feeder cable has sagged to within 7 feet of the ground across crop fields near Ward 2, posing severe electrocution hazard to farmers and cattle.',
     category: 'Electricity',
     status: 'Work Order',
-    priorityScore: 3200.0,
     severity: 4,
     affectedPopulation: 240,
     estimatedCostLakhs: 0.3,
@@ -516,15 +381,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-19T14:10:00Z',
     updatedAt: '2026-11-20T09:40:00Z',
-    aiOutput: {
-      predictedCategory: 'Electricity',
-      confidence: 0.96,
-      reasoning: 'NLP identified: "11kV", "electrical wire", "electrocution hazard", "hanging low". High safety hazard under Electricity.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-19T14:10:04Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Sagging Conductor', confidence: 0.94, description: 'Exposed HT conductor below statutory ground clearance' }]
-    },
     panchayatRemarks: 'Notified MPPKVVCL Ashta division line inspector. Line tensioning scheduled.'
   },
 
@@ -540,7 +396,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The sole functional community borewell in Metwada Harijan Basti has dried down to silt. Women must walk 1.5 km to nearby farm tubewells.',
     category: 'Water',
     status: 'In Review',
-    priorityScore: 4375.0,
     severity: 5,
     affectedPopulation: 350,
     estimatedCostLakhs: 0.4,
@@ -552,15 +407,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-20T11:00:00Z',
     updatedAt: '2026-11-21T08:30:00Z',
-    aiOutput: {
-      predictedCategory: 'Water',
-      confidence: 0.98,
-      reasoning: 'NLP identified: "borewell", "dried up", "community well", "silt", "water scarcity". Classified under Water.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-20T11:00:03Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Dry Borewell Discharge', confidence: 0.91, description: 'Zero discharge and sandy discharge sediment' }]
-    }
   },
   {
     id: 'cmp_met_002',
@@ -573,7 +419,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'Blocked masonry canal overflowing into vegetable vendor area with pungent sewage, creating severe disease outbreak hazard.',
     category: 'Sanitation',
     status: 'Submitted',
-    priorityScore: 1560.0,
     severity: 3,
     affectedPopulation: 520,
     estimatedCostLakhs: 1.0,
@@ -585,15 +430,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1618060932014-4deda4932554?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-22T09:15:00Z',
     updatedAt: '2026-11-22T09:15:00Z',
-    aiOutput: {
-      predictedCategory: 'Sanitation',
-      confidence: 0.94,
-      reasoning: 'NLP identified: "sewage", "blocked canal", "vegetable vendor", "disease outbreak". Classified under Sanitation.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-22T09:15:03Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Wastewater Inundation', confidence: 0.88, description: 'Stagnant blackwater pool covering commercial pathway' }]
-    }
   },
 
   // Bhaunra Complaints (Ashta Block)
@@ -608,7 +444,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'Stone slab culvert bridging the irrigation drain on Bhaunra main link road has collapsed in the center. Light vehicles are passing on a narrow dangerous edge.',
     category: 'Road',
     status: 'In Review',
-    priorityScore: 2470.6,
     severity: 4,
     affectedPopulation: 420,
     estimatedCostLakhs: 0.68,
@@ -620,15 +455,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-21T15:20:00Z',
     updatedAt: '2026-11-22T10:00:00Z',
-    aiOutput: {
-      predictedCategory: 'Road',
-      confidence: 0.95,
-      reasoning: 'NLP identified: "stone slab culvert", "collapsed", "link road", "dangerous edge". Classified as Road defect.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-21T15:20:04Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Structural Culvert Collapse', confidence: 0.96, description: 'Fractured stone lintel with void beneath road surface' }]
-    }
   },
   {
     id: 'cmp_bha_002',
@@ -641,7 +467,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The 63 kVA transformer near Bhaunra school has severe oil leakage and sparks continuously during evening peak hours, tripping power to 180 homes.',
     category: 'Electricity',
     status: 'Submitted',
-    priorityScore: 2160.0,
     severity: 4,
     affectedPopulation: 180,
     estimatedCostLakhs: 0.33,
@@ -653,15 +478,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-22T14:40:00Z',
     updatedAt: '2026-11-22T14:40:00Z',
-    aiOutput: {
-      predictedCategory: 'Electricity',
-      confidence: 0.97,
-      reasoning: 'NLP identified: "transformer", "sparks", "oil leakage", "power cuts". Classified under Electricity.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-22T14:40:04Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Transformer Oil Seepage', confidence: 0.92, description: 'Dielectric fluid leakage on radiator fins' }]
-    }
   },
 
   // Lasudiya Khas Complaints (Ashta Block, Sehore District)
@@ -676,7 +492,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The stone masonry drainage culvert on the Lasudiya Khas link road connecting to the main Ashta highway is choked with slit and silt, causing waterlogging over 120 meters during heavy rains.',
     category: 'Road',
     status: 'In Review',
-    priorityScore: 3125.0,
     severity: 5,
     affectedPopulation: 250,
     estimatedCostLakhs: 0.4,
@@ -688,15 +503,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-19T09:10:00Z',
     updatedAt: '2026-11-20T11:45:00Z',
-    aiOutput: {
-      predictedCategory: 'Road',
-      confidence: 0.96,
-      reasoning: 'NLP identified: "link road", "culvert", "choked", "waterlogging". Classified under Road Infrastructure.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-19T09:10:05Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Culvert Obstruction', confidence: 0.95, description: 'Silt blockage causing surface water flooding' }]
-    },
     panchayatRemarks: 'De-silting work scheduled by Gram Panchayat maintenance team.'
   },
   {
@@ -710,7 +516,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The sole public handpump serving Ward 2 in Lasudiya Khas has a fractured fulcrum handle and low groundwater yield. Over 280 residents are forced to fetch water from distant fields.',
     category: 'Water',
     status: 'Work Order',
-    priorityScore: 4000.0,
     severity: 4,
     affectedPopulation: 280,
     estimatedCostLakhs: 0.28,
@@ -722,15 +527,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1584467735871-8e85353a8413?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-18T10:30:00Z',
     updatedAt: '2026-11-19T16:00:00Z',
-    aiOutput: {
-      predictedCategory: 'Water',
-      confidence: 0.95,
-      reasoning: 'NLP identified: "handpump", "dried up", "broken handle", "fetch water". High urgency Water supply grievance.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-18T10:30:04Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Fractured Handpump Handle', confidence: 0.93, description: 'Mechanical linkage fracture requiring replacement' }]
-    },
     panchayatRemarks: 'Work order sent to PHED Ashta subdivision mechanic.'
   },
   {
@@ -744,7 +540,6 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     description: 'The high-mast solar light installed in front of the Gram Panchayat Bhavan and bus stop has been unlit for 12 days due to battery theft and broken controller.',
     category: 'Electricity',
     status: 'Submitted',
-    priorityScore: 1944.4,
     severity: 3,
     affectedPopulation: 350,
     estimatedCostLakhs: 0.54,
@@ -756,17 +551,13 @@ export const MOCK_COMPLAINTS: Complaint[] = [
     imageUrl: 'https://images.unsplash.com/photo-1509391365360-2e959784a276?w=600&auto=format&fit=crop&q=80',
     createdAt: '2026-11-20T17:00:00Z',
     updatedAt: '2026-11-20T17:00:00Z',
-    aiOutput: {
-      predictedCategory: 'Electricity',
-      confidence: 0.93,
-      reasoning: 'NLP identified: "solar light", "unlit", "Panchayat Bhavan", "controller". Classified under Electricity.',
-      modelVersion: 'TF-IDF-LogReg-v1.4',
-      timestamp: '2026-11-20T17:00:03Z',
-      isOverridden: false,
-      cvDetections: [{ label: 'Open Solar Battery Enclosure', confidence: 0.92, description: 'Missing battery enclosure and cut low voltage wire' }]
-    }
   }
 ];
+
+export const MOCK_COMPLAINTS: Complaint[] = cases.map(c => ({
+  ...c, priorityScore:priority(c.severity, c.affectedPopulation, c.estimatedCostLakhs),
+  aiOutput:{...classifyComplaintNLP(c.title + ' ' + c.description), timestamp:c.createdAt, cvDetections:[]}
+}));
 
 export const MOCK_HOUSEHOLDS: Household[] = [
   {

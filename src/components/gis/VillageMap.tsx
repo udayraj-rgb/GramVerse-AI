@@ -746,7 +746,7 @@ export const VillageMap: React.FC<VillageMapProps> = ({
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block shadow-xs"></span>
-          <span>🔴 Critical Problem (Score &gt; 3000)</span>
+          <span>🔴 Critical Problem (Score ≥ 3000)</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block shadow-xs"></span>
