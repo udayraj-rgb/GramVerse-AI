@@ -2,13 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ChatMessage, Village } from '../../types';
 import { browserAnswer } from '../../services/browserChat';
 import { storageService } from '../../services/storageService';
-import { Bot, Send, User, Sparkles, BookOpen, ExternalLink, Mic, RefreshCw, MessageSquare } from 'lucide-react';
+import { Bot, Send, User, Sparkles, BookOpen, Mic, Plus, History, Trash2, Volume2, Square } from 'lucide-react';
 
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
     id: 'msg_01',
     sender: 'assistant',
-    text: "Namaste! Ask me about village services, infrastructure, schemes or complaint status. I’ll show the records I used.",
+    text: "Namaste! How can I help? Ask about this village, draft a grievance or ask a general question. You can write in Hindi, English or Hinglish.",
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 ];
@@ -21,51 +21,124 @@ const SUGGESTED_PROMPTS = [
   "What is the surveyed population?"
 ];
 
-export const GramBotChat = ({ village }: { village: Village }) => {
+interface Thread { id: string; messages: ChatMessage[] }
+
+function readHistory(key: string): Thread[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || '[]');
+    return Array.isArray(data) ? data.filter(t => Array.isArray(t?.messages)) : [];
+  } catch { return []; }
+}
+
+const clock = () => new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+
+export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: (text: string) => void }) => {
+  const session = storageService.getAuthSession();
+  const key = ['grambot.v1', storageService.isLive() ? 'server' : 'browser', session?.role, session?.user.id, village.id].join(':');
+  const [threads, setThreads] = useState<Thread[]>(() => readHistory(key));
+  const [active, setActive] = useState(threads[0]?.id || '');
+  const [showHistory, setShowHistory] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>(threads[0]?.messages || INITIAL_MESSAGES);
+  const [storageError, setStorageError] = useState(false);
+  const [speaking, setSpeaking] = useState('');
   const recognition = useRef<any>(null);
-  const revision = useRef(0);
+  const controller = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
-  const [engine, setEngine] = useState(storageService.isLive() ? 'Village records' : 'Browser records');
   const [voiceError, setVoiceError] = useState('');
   const [lang, setLang] = useState('en-IN');
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
 
-  useEffect(() => { bottom.current?.scrollIntoView({block: 'nearest'}); }, [messages, isTyping]);
-  useEffect(() => () => { recognition.current?.abort(); revision.current++; }, []);
+  useEffect(() => { bottom.current?.scrollIntoView({block:'nearest'}); }, [messages, isTyping]);
+  useEffect(() => () => {
+    recognition.current?.abort();
+    controller.current?.abort();
+    window.speechSynthesis?.cancel();
+  }, []);
+
+  function save(next: Thread[]) {
+    setThreads(next);
+    try {
+      // Sensitive register answers stay in memory only.
+      localStorage.setItem(key, JSON.stringify(next.map(t => ({
+        ...t, messages: t.messages.filter(m => !m.private)
+      })).filter(t => t.messages.length > 1)));
+      setStorageError(false);
+    } catch { setStorageError(true); }
+  }
+
+  function open(thread?: Thread) {
+    controller.current?.abort();
+    controller.current = null;
+    recognition.current?.abort();
+    window.speechSynthesis?.cancel();
+    setSpeaking('');
+    setActive(thread?.id || '');
+    setMessages(thread?.messages || INITIAL_MESSAGES);
+    setInputText('');
+    setIsTyping(false);
+    setShowHistory(false);
+    setVoiceError('');
+  }
+
+  function remove(id: string) {
+    if (!window.confirm('Delete this conversation from this browser?')) return;
+    const next = threads.filter(t => t.id !== id);
+    save(next);
+    if (active === id) open(next[0]);
+  }
+
+  function speak(msg: ChatMessage) {
+    if (!window.speechSynthesis) { setVoiceError('Read-aloud is unavailable in this browser.'); return; }
+    window.speechSynthesis.cancel();
+    if (speaking === msg.id) { setSpeaking(''); return; }
+    const utterance = new SpeechSynthesisUtterance(msg.text);
+    utterance.lang = /[\u0900-\u097f]/.test(msg.text) ? 'hi-IN' : lang;
+    utterance.onend = utterance.onerror = () => setSpeaking(prev => prev === msg.id ? '' : prev);
+    setSpeaking(msg.id);
+    window.speechSynthesis.speak(utterance);
+  }
 
   const handleSend = async (textToSend?: string) => {
-    const query = textToSend || inputText;
-    if (isTyping || !query.trim()) return;
-
-    const userMsg: ChatMessage = {
-      id: 'usr_' + Date.now(),
-      sender: 'user',
-      text: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    };
-
-    setMessages(prev => [...prev, userMsg]);
+    const query = (textToSend || inputText).trim();
+    if (isTyping || !query) return;
+    const seq = String(Date.now());
+    const id = active || seq;
+    const userMsg: ChatMessage = {id: 'user-' + seq, sender:'user', text:query, timestamp:clock()};
+    const bot: ChatMessage = {id:'bot-' + seq, sender:'assistant', text:'', timestamp:clock()};
+    const initial = [...messages, userMsg];
+    const current = new AbortController();
+    controller.current = current;
+    const timer = window.setTimeout(() => current.abort(), 65000);
+    setMessages(initial);
     setInputText('');
     setIsTyping(true);
-
-    const seq = ++revision.current;
-    const history = messages.filter(m => m.sender === 'user').slice(-5).map(m => m.text);
+    setVoiceError('');
+    const turns = messages.slice(1).filter(m => !m.private && !m.notice).slice(-16)
+      .map(m => ({sender:m.sender, text:m.text.slice(0, 6000)}));
+    let partial = '';
     try {
       const result = storageService.isLive()
-        ? await storageService.assistant('chat', {message: query, history, villageId: village.id})
-        : browserAnswer(village, query, history);
-      if (revision.current !== seq) return;
-      setEngine(result.engine);
-      setMessages(prev => [...prev, {...userMsg, id: 'bot_' + seq, sender: 'assistant',
-        text: result.answer, citations: result.citations}]);
+        ? await storageService.streamChat({villageId:village.id, message:query, turns, stream:true}, current.signal, delta => {
+          partial += delta;
+          if (!current.signal.aborted) setMessages([...initial, {...bot, text:partial, engine:'Gemini'}]);
+        })
+        : browserAnswer(village, query, turns.filter(t => t.sender === 'user').map(t => t.text));
+      if (current.signal.aborted) return;
+      const complete = [...messages, {...userMsg, private:result.private}, {...bot, text:result.answer,
+        citations:result.citations, engine:result.engine, private:result.private, notice:result.notice}];
+      setActive(id);
+      setMessages(complete);
+      save([{id, messages:complete}, ...threads.filter(t => t.id !== id)].slice(0,30));
     } catch {
-      if (revision.current === seq) setMessages(prev => [...prev, {...userMsg, id: 'error_' + seq,
-        sender: 'assistant', text: 'I could not reach the records. Check your connection and try again.'}]);
+      if (controller.current !== current) return;
+      setMessages(messages);
+      setInputText(query);
+      setVoiceError(current.signal.aborted ? 'Reply stopped. Your question is ready to edit.' : 'Connection interrupted. Please try again.');
     } finally {
-      if (revision.current === seq) setIsTyping(false);
+      clearTimeout(timer);
+      if (controller.current === current) { controller.current = null; setIsTyping(false); }
     }
   };
 
@@ -83,7 +156,7 @@ export const GramBotChat = ({ village }: { village: Village }) => {
   };
 
   return (
-    <div className="flex flex-col h-[72dvh] md:h-[700px] bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div className="relative flex flex-col h-[72dvh] md:h-[700px] bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       {/* Chat Header */}
       <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-800 text-white flex items-center justify-between shadow-xs">
         <div className="flex items-center gap-3">
@@ -98,19 +171,30 @@ export const GramBotChat = ({ village }: { village: Village }) => {
               </span>
             </div>
             <p className="text-[11px] text-emerald-100/80">
-              {village.name} · {engine}
+              {village.name} · {isTyping ? "Replying…" : messages[messages.length-1]?.engine || "GramVerse"}
             </p>
           </div>
         </div>
 
-        <button
-          onClick={() => { revision.current++; setMessages(INITIAL_MESSAGES); setIsTyping(false); setInputText(""); recognition.current?.abort(); }}
-          className="p-1.5 rounded-lg text-emerald-200 hover:text-white hover:bg-white/10 transition"
-          title="Reset conversation"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button title="Chat history" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}
+            className="rounded-lg p-2 hover:bg-white/15"><History size={17}/></button>
+          <button title="New chat" onClick={() => open()}
+            className="flex items-center gap-1 text-xs rounded-lg bg-white/15 p-2 hover:bg-white/25">
+            <Plus size={16}/><span className="hidden sm:inline">New chat</span>
+          </button>
+        </div>
       </div>
+      {showHistory && <div className="absolute z-10 top-[68px] right-2 w-[min(22rem,95%)] max-h-[70%] overflow-auto bg-white border rounded-xl p-3 shadow-lg">
+        <h4 className="font-semibold text-sm">Recent chats · {village.name}</h4>
+        <p className="text-[11px] text-slate-500 mb-2">Saved on this browser. Private register replies stay in memory.</p>
+        {!threads.length && <p className="text-sm py-3">No saved conversations yet.</p>}
+        {threads.map(t => <div key={t.id} className={'flex items-center rounded-lg ' + (active === t.id ? 'bg-emerald-50' : 'hover:bg-slate-50')}>
+          <button className="text-left text-xs truncate p-2 flex-1" onClick={() => open(t)}>{t.messages[1]?.text || 'Conversation'}</button>
+          <button title="Delete chat" className="text-slate-500 hover:text-rose-600 p-2" onClick={() => remove(t.id)}><Trash2 size={15}/></button>
+        </div>)}
+      </div>}
+      {storageError && <p role="alert" className="text-xs p-2 text-rose-700">Browser storage unavailable. Changes are in memory only.</p>}
 
       {/* Suggested Quick Questions */}
       <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -130,7 +214,7 @@ export const GramBotChat = ({ village }: { village: Village }) => {
 
       {/* Messages Scroll Area */}
       <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-slate-50/50">
-        {messages.map(msg => (
+        {messages.map((msg, idx) => (
           <div
             key={msg.id}
             className={`flex items-start gap-2.5 max-w-[85%] ${
@@ -147,7 +231,7 @@ export const GramBotChat = ({ village }: { village: Village }) => {
               {msg.sender === 'user' ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
             </div>
 
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <div
                 className={`p-3.5 rounded-2xl text-xs leading-relaxed shadow-xs ${
                   msg.sender === 'user'
@@ -155,16 +239,23 @@ export const GramBotChat = ({ village }: { village: Village }) => {
                     : 'bg-white text-slate-800 border border-slate-200 rounded-tl-xs'
                 }`}
               >
-                <div className="whitespace-pre-wrap">{msg.text}</div>
+                <div className="whitespace-pre-wrap break-words">{msg.text}</div>
                 <div
                   className={`text-[9px] mt-1 text-right ${
                     msg.sender === 'user' ? 'text-slate-400' : 'text-slate-400'
                   }`}
                 >
-                  {msg.timestamp}
+                  {msg.engine && <span className="mr-2">{msg.engine}</span>}{msg.timestamp}
+                  {msg.sender === 'assistant' && !(isTyping && idx === messages.length - 1) &&
+                    <button type="button" title={speaking === msg.id ? 'Stop reading' : 'Read aloud'} className="ml-2 text-emerald-700 align-middle" onClick={() => speak(msg)}>
+                      {speaking === msg.id ? <Square size={14}/> : <Volume2 size={14}/>}
+                    </button>}
                 </div>
               </div>
 
+              {msg.notice && <p className="text-amber-800 text-xs">{msg.notice}</p>}
+              {msg.sender === 'user' && onDraft && !isTyping &&
+                <button type="button" className="block ml-auto text-[11px] text-emerald-800 hover:underline" onClick={() => onDraft(msg.text)}>Use in grievance →</button>}
               {/* RAG Source Citations (as required by PDF) */}
               {msg.citations && msg.citations.length > 0 && (
                 <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5 space-y-2 text-xs">
@@ -200,10 +291,10 @@ export const GramBotChat = ({ village }: { village: Village }) => {
           </div>
         ))}
 
-        {isTyping && (
+        {isTyping && messages[messages.length-1]?.sender === 'user' && (
           <div className="flex items-center gap-2 text-slate-500 text-xs bg-white p-3 rounded-2xl border border-slate-200 max-w-xs shadow-xs">
             <Bot className="w-4 h-4 text-emerald-600 animate-spin" />
-            <span>GramBot is searching village records & schemes...</span>
+            <span>GramBot is thinking…</span>
           </div>
         )}
         <div ref={bottom} />
@@ -219,6 +310,9 @@ export const GramBotChat = ({ village }: { village: Village }) => {
         </div>
       )}
 
+      <div className="text-[10px] text-slate-500 px-3 pt-1">
+        {storageService.isLive() ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'Browser demo · Start the backend and sign in again for Gemini.'}
+      </div>
       {/* Input bar */}
       <form
         onSubmit={e => {
@@ -245,19 +339,21 @@ export const GramBotChat = ({ village }: { village: Village }) => {
 
         <input
           type="text"
-          maxLength={600} value={inputText}
+          maxLength={3000} value={inputText}
           onChange={e => setInputText(e.target.value)}
-          placeholder="Ask GramBot about village records, schemes or complaints…"
+          placeholder="Ask GramBot…"
           className="min-w-0 flex-1 bg-slate-50 border border-slate-200 text-xs rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900"
         />
 
+        {isTyping ? <button type="button" onClick={() => controller.current?.abort()} title="Stop reply"
+          className="p-2.5 rounded-xl bg-slate-800 text-white"><Square size={15}/></button> :
         <button
           type="submit"
           disabled={isTyping || !inputText.trim()}
           className="p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white transition shadow-xs"
         >
           <Send className="w-4 h-4" />
-        </button>
+        </button>}
       </form>
     </div>
   );

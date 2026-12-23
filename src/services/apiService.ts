@@ -17,9 +17,9 @@ export class PortalError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
-export async function request(path: string, token: string, method = 'GET', body?: unknown) {
+export async function request(path: string, token: string, method = 'GET', body?: unknown, signal?: AbortSignal) {
   const response = await fetch(root + path, {
-    method, cache: 'no-store', signal: AbortSignal.timeout(20000),
+    method, cache: 'no-store', signal: signal ?? AbortSignal.timeout(20000),
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {})

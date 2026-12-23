@@ -53,6 +53,7 @@ export function AppContent() {
     if (role === 'citizen' || role === 'survey') return 'home';
     return 'dashboard';
   });
+  const [draft, setDraft] = useState('');
   const [selectedComplaintForMap, setSelectedComplaintForMap] = useState<Complaint | null>(null);
 
   const [restoring, setRestoring] = useState(storageService.restoring);
@@ -96,6 +97,7 @@ export function AppContent() {
 
   const handleLogout = () => {
     setSelectedComplaintForMap(null);
+    setDraft('');
     storageService.clearAuthSession();
     setAuthSession(null);
   };
@@ -211,7 +213,7 @@ export function AppContent() {
           );
         case 'submit':
           return (
-            <SubmitComplaint
+            <SubmitComplaint initialDescription={draft} onDraftLoaded={() => setDraft('')}
               village={selectedVillage}
               onSubmitted={_cmp => setActiveTab('tracking')}
             />
@@ -226,7 +228,8 @@ export function AppContent() {
             />
           );
         case 'chatbot':
-          return <GramBotChat key={selectedVillage.id} village={selectedVillage} />;
+          return <GramBotChat key={selectedVillage.id} village={selectedVillage}
+            onDraft={text => { setDraft(text); setActiveTab('submit'); }} />;
         default:
           return (
             <CitizenHome

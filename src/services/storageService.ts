@@ -101,7 +101,31 @@ class StorageService {
     }
   }
 
-  async assistant(path: 'chat' | 'classify' | 'vision', body: unknown) {
+  async streamChat(body: unknown, signal: AbortSignal, progress: (delta: string) => void) {
+    const res = await request('/chat', this.token, 'POST', body, signal);
+    if (!res.body) throw new Error('No chat stream');
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        pending += value ?? '';
+        const lines = pending.split('\n');
+        pending = done ? '' : lines.pop()!;
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.delta) progress(event.delta);
+          if (event.answer) return event;
+        }
+        if (done) throw new Error('Incomplete reply');
+      }
+    } finally {
+      await reader.cancel().catch(() => {});
+    }
+  }
+
+  async assistant(path: 'classify' | 'vision', body: unknown) {
     if (!this.live) throw new Error('Browser preview');
     return portal('/' + path, this.token, 'POST', body);
   }

@@ -33,6 +33,8 @@ import {
 } from 'lucide-react';
 
 interface SubmitComplaintProps {
+  initialDescription?: string;
+  onDraftLoaded?: () => void;
   village: Village;
   onSubmitted: (complaint: Complaint) => void;
 }
@@ -58,10 +60,11 @@ const SAMPLE_DEMO_PHOTOS = [
   }
 ];
 
-export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSubmitted }) => {
+export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSubmitted, initialDescription, onDraftLoaded }) => {
   const { t, language } = useLanguage();
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(initialDescription || '');
+  useEffect(() => { if (initialDescription) onDraftLoaded?.(); }, []);
   const [selectedCategory, setSelectedCategory] = useState<ComplaintCategory>('Road');
   const [landmark, setLandmark] = useState('');
   const [imageUrl, setImageUrl] = useState<string>('');

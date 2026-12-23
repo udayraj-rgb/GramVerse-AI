@@ -188,6 +188,9 @@ export interface ChatMessage {
   text: string;
   timestamp: string;
   citations?: RagDocumentCitation[];
+  engine?: string;
+  private?: boolean;
+  notice?: string;
 }
 
 export interface PanchayatNotice {

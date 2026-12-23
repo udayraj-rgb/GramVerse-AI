@@ -46,11 +46,29 @@ Household lists are restricted to officials. Citizens can check their own
 complaints and public works. The mic uses browser speech recognition in Hindi
 or English when available. The browser provider may process speech remotely.
 
-By default, answers are assembled locally. Setting `GEMINI_API_KEY` in the
-backend environment opts into sending aggregate and scheme questions and
-their matching excerpts to Gemini via a LangChain prompt. Do not put personal
-information in questions. Set `GEMINI_MODEL` to a model available to your project.
-Provider failures fall back to local excerpts. No external key is required.
+### Conversational mode
+
+Set `GEMINI_API_KEY` only in `backend/.env` and restart the backend. The default
+model is `gemini-3.5-flash-lite`. Override it with `GEMINI_MODEL` if needed.
+The key stays on the server. With a key, Gemini streams general answers and
+explains village facts in the language of the question. The backend sends the
+current question, up to 16 recent non-private messages, the selected village,
+role and relevant aggregate, infrastructure or scheme excerpts. Provider usage
+can count against your quota. Keep the development API on a trusted network.
+Avoid personal details in chat. Individual grievance and household register
+results stay local and are excluded from subsequent model turns and saved history.
+When generation fails, GramBot shows a notice and the available local results.
+
+Use **New chat** to start fresh, **Chat history** to reopen or delete threads and
+the speaker button to read a response aloud. Up to 30 chats are kept in this
+browser per portal identity and village. Anyone using the same demo identity in
+the same browser can reopen them. The user decides whether to submit a grievance
+after selecting **Use in grievance** on their own message. Chat never files it.
+
+The standard test suites disable external generation. To run the optional live
+two-message test with your configured key, use the same Python environment as
+the browser tests, set `GRAMBOT_LIVE_TEST=1` and run
+`npm.cmd run test:e2e -- -g "live Gemini"`. Unset the flag afterward.
 
 ## Module 6
 

@@ -6,6 +6,7 @@ _test_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///" + _test_dir.name.replace(chr(92), "/") + "/test.db"
 os.environ["UPLOAD_DIR"] = _test_dir.name
 os.environ["ENV"] = "test"
+os.environ["GEMINI_API_KEY"] = ""
 
 import asyncio
 import pytest

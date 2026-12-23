@@ -99,7 +99,49 @@ for (const role of ['admin', 'citizen', 'panchayat'] as const) {
     await page.getByPlaceholder(/Ask GramBot/).fill('And how many lack it?');
     await page.getByPlaceholder(/Ask GramBot/).press('Enter');
     await expect(page.getByText(/Retrieved Knowledge Citations/)).toHaveCount(2);
-    await page.getByTitle('Reset conversation').click();
+    await page.getByTitle('New chat').click();
     await expect(page.getByText(/Retrieved Knowledge Citations/)).toHaveCount(0);
+  });
+}
+
+
+test('chat history survives reload, supports deletion and prepares a draft', async ({page}) => {
+  await login(page, 'citizen');
+  const open = () => page.locator('aside').getByText(/GramBot/).click();
+  await open();
+  const input = page.getByPlaceholder(/Ask GramBot/);
+  await input.fill('How many households have tap water?');
+  await input.press('Enter');
+  await expect(page.getByText(/Retrieved Knowledge Citations/)).toBeVisible();
+  await page.reload({waitUntil:'domcontentloaded'});
+  await open();
+  await expect(page.getByText(/Retrieved Knowledge Citations/)).toBeVisible();
+  await page.getByTitle('New chat').click();
+  await page.getByTitle('Chat history').click();
+  await page.getByTitle('Delete chat').locator('..').getByText('How many households have tap water?').click();
+  await expect(page.getByText(/Retrieved Knowledge Citations/)).toBeVisible();
+  await page.getByTitle('Chat history').click();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByTitle('Delete chat').click();
+  await expect(page.getByText(/Retrieved Knowledge Citations/)).toHaveCount(0);
+  const issue = 'Streetlight broken near the library';
+  await input.fill(issue);
+  await input.press('Enter');
+  await page.getByText(/Use in grievance/).click();
+  await expect(page.getByPlaceholder(/Explain/)).toHaveValue(issue);
+});
+
+if (process.env.GRAMBOT_LIVE_TEST === '1') {
+  test('live Gemini remembers a synthetic question', async ({page}) => {
+    await login(page, 'citizen');
+    await page.locator('aside').getByText(/GramBot/).click();
+    const input = page.getByPlaceholder(/Ask GramBot/);
+    await input.fill('My imaginary pet is called Mango. Reply only with OK.');
+    await input.press('Enter');
+    await expect(page.getByText('Gemini', {exact:true})).toHaveCount(1, {timeout:45000});
+    await input.fill('What is the name of my imaginary pet? Answer with one word.');
+    await input.press('Enter');
+    await expect(page.getByText('Gemini', {exact:true})).toHaveCount(2, {timeout:45000});
+    await expect(page.getByText(/^Mango[.!]?$/i)).toBeVisible();
   });
 }

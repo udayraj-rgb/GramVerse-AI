@@ -167,3 +167,47 @@ def test_demo_is_separate(accounts):
     demo = {"Authorization": "Bearer " + res.json()["token"]}
     assert snapshot(demo)["villages"][0]["district"] == "Sehore"
     assert snapshot(h["admin"])["villages"][0]["district"] == "East"
+
+
+def test_streaming_conversation(accounts, monkeypatch):
+    import json
+    from app.services import conversation
+    (a, b, _), h = accounts
+    calls = []
+
+    async def fake(data):
+        calls.append(data)
+        yield "Test "
+        yield "answer"
+
+    monkeypatch.setattr(conversation.settings, "GEMINI_API_KEY", "test-only")
+    monkeypatch.setattr(conversation, "generate", fake)
+    body = dict(villageId=a, stream=True, message="Hello", turns=[
+        dict(sender="user", text="Call me Sam"), dict(sender="assistant", text="Hi Sam")])
+    res = client.post(root+"/chat", headers=h["citizen"], json=body)
+    chunks = [json.loads(line) for line in res.iter_lines()]
+    assert [part["delta"] for part in chunks[:-1]] == ["Test ", "answer"]
+    assert chunks[-1]["answer"] == "Test answer" and chunks[-1]["engine"] == "Gemini"
+    assert [c["role"] for c in calls[0]["contents"]] == ["user", "model", "user"]
+    assert client.post(root+"/chat", headers=h["citizen"], json=dict(body, villageId=b)).status_code == 403
+    body.update(message="Which households lack toilets?")
+    private = client.post(root+"/chat", headers=h["citizen"], json=body)
+    assert json.loads(private.text)["private"] is True
+    assert len(calls) == 1
+
+
+def test_gemini_failure_preserves_local_answer(accounts, monkeypatch):
+    import httpx
+    from app.services import conversation
+    (a, _, _), h = accounts
+
+    async def broken(data):
+        yield "incomplete message"
+        raise httpx.ReadTimeout("test")
+
+    monkeypatch.setattr(conversation.settings, "GEMINI_API_KEY", "test-only")
+    monkeypatch.setattr(conversation, "generate", broken)
+    res = client.post(root+"/chat", headers=h["admin"], json=dict(villageId=a, message="Show population"))
+    result = res.json()
+    assert result["engine"] == "Local records" and result["notice"]
+    assert "incomplete" not in result["answer"] and result["citations"]

@@ -21,6 +21,7 @@ from app.services.portal import CONDITIONS, TYPES, STATUSES, snapshot, photo_byt
 from app.services.routing import predict
 from app.services.inference import inspect_photo
 from app.services.village_chat import answer
+from app.services.conversation import Turn, respond
 from app.services.scheme_engine import DEFAULT_SCHEMES
 
 router = APIRouter(prefix="/portal", tags=["Portal"])
@@ -257,19 +258,23 @@ async def remove(kind: Literal["households", "complaints", "notices"], key: int,
 
 class ChatRequest(BaseModel):
     villageId: int
-    message: str = Field(min_length=1, max_length=600)
+    message: str = Field(min_length=1, max_length=3000, pattern=r"\S")
+    stream: bool = False
+    turns: list[Turn] = Field(default_factory=list, max_length=16)
     history: list[str] = Field(default_factory=list, max_length=5)
 
 
 @router.post("/chat")
-async def chat(body: ChatRequest, user=Depends(current_account), db=Depends(portal_db)):
+async def chat(body: ChatRequest, request: Request, user=Depends(current_account), db=Depends(portal_db)):
     await authorize(db, user, body.villageId, (*OFFICIALS, "citizen"))
     village = await db.get(Village, body.villageId)
     view = await snapshot(db, user, {village.id: village})
     rows = await db.execute(select(Scheme.code, Scheme.name, Scheme.description,
                                    Scheme.required_documents, Scheme.eligibility_rules))
     schemes = rows.mappings().all() or DEFAULT_SCHEMES
-    return await run_in_threadpool(answer, view, body.message, [x[:600] for x in body.history], schemes)
+    history = [t.text for t in body.turns if t.sender == "user"] or body.history
+    local = await run_in_threadpool(answer, view, body.message, [x[:600] for x in history], schemes)
+    return await respond(request, body, view, local)
 
 
 class TextRequest(BaseModel):
