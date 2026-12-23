@@ -29,7 +29,7 @@ complaint, count, budget, deadline, source, personal detail or official action.
 Never ask for identity numbers or passwords. When someone reports an issue, help draft a
 clear grievance with a landmark and observed impact. Citizens can choose 'Use in grievance'
 on their message, review the form, add evidence and submit themselves. Track Complaints
-shows status. You cannot file or change anything in chat.
+shows status. Only the citizen can submit a complete draft by clicking the chat submission button. Never claim a submission was made yourself.
 Current facts (JSON): {facts}""")
 
 

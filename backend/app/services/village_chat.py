@@ -36,7 +36,9 @@ def retrieve(query, docs):
 def answer(view, message, history, schemes):
     village = view["villages"][0]
     name, vid = village["name"], village["id"]
-    hi = reply_language(message) == 'hi'
+    language = reply_language(message)
+    hi = language == 'hi'
+    roman = language == 'hinglish'
     q = message.lower().strip()
     if re.search(r"\b(paani|pani|jal|nal)\b|पानी|जल आपूर्ति", q):
         q += " tap water"
@@ -80,6 +82,9 @@ def answer(view, message, history, schemes):
         if hi:
             text = (f"डेमो रिकॉर्ड के अनुसार {name} के सरपंच {leader} हैं।" if leader
                     else f"डेमो रिकॉर्ड में {name} के सरपंच का नाम उपलब्ध नहीं है।")
+        if roman:
+            text = (f"Demo record ke hisaab se {name} ke sarpanch {leader} hain." if leader
+                    else f"Demo record mein {name} ke sarpanch ka naam nahi hai.")
         return delivery([kpi("Panchayat profile", text)])
     if profile and match(r"\b(?:district|block|state|tehsil)\b|जिला|ज़िला|ब्लॉक"):
         return delivery([kpi("Village profile", f"{name} · {profile['block']} block, "
@@ -116,6 +121,9 @@ def answer(view, message, history, schemes):
                             f"{h['headName']} · {label} {'missing' if h in missing else 'recorded'}") for h in selected[:20]],
                             "No matching household records.")
         served = count - len(missing) if official else view["coverage"][field]
+        if roman:
+            service = {"toilet":"shauchalay", "electricity":"bijli", "tap water":"nal ka pani"}[label]
+            return delivery([kpi(service, f"{name} mein survey ke {count} gharon mein se {served} mein {service} hai. {count-served} mein nahi hai.")])
         if hi:
             service = {"toilet":"शौचालय", "electricity":"बिजली", "tap water":"नल का पानी"}[label]
             return delivery([kpi(service, f"{name} में सर्वे किए गए {count} परिवारों में से {served} के पास {service} है। {count-served} के पास नहीं है।")])

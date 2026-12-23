@@ -4,10 +4,13 @@ import { storageService } from './storageService';
 import { MOCK_SCHEMES, MOCK_USERS } from '../data/mockData';
 
 export function browserAnswer(village: Village, query: string, history: string[]) {
-  const hi = replyLanguage(query) === 'hi';
+  const language = replyLanguage(query);
+  const hi = language === 'hi';
+  const roman = language === 'hinglish';
   let q = query.trim().toLowerCase();
   const local = (answer: string) => ({engine: 'Offline', citations: [], answer});
   if (/^(hi+|hey+|hello+|namaste|नमस्ते|हेलो|हैलो)[!?.\s]*$/.test(q)) {
+    if (roman) return local('Namaste! Main GramBot hoon. Aap gaon ke record ke baare mein pooch sakte hain.');
     return local(hi
       ? 'नमस्ते! मैं ग्रामबॉट हूँ। आप मुझसे गाँव की सड़कों, पानी या योजनाओं के बारे में पूछ सकते हैं।'
       : "Hello! I’m GramBot. How can I help? I can check village roads, water supply and schemes while offline.");
@@ -33,7 +36,10 @@ export function browserAnswer(village: Village, query: string, history: string[]
     q.includes(s.name.split(' ')[0].toLowerCase()));
   if (/sarpanch|सरपंच|ग्राम प्रधान|gram pradhan|village (head|chief)/.test(q)) {
     const leader = MOCK_USERS.panchayat;
-    if (hi) add(village.id, 'पंचायत', village.id === leader.villageId
+    if (roman) add(village.id, 'Panchayat', village.id === leader.villageId
+      ? 'Demo record ke hisaab se ' + village.name + ' ke sarpanch ' + leader.name + ' hain.'
+      : 'Demo record mein is gaon ke sarpanch ka naam nahi hai.');
+    else if (hi) add(village.id, 'पंचायत', village.id === leader.villageId
       ? 'डेमो रिकॉर्ड के अनुसार ' + village.name + ' के सरपंच ' + leader.name + ' हैं।'
       : 'डेमो रिकॉर्ड में इस गाँव के सरपंच का नाम उपलब्ध नहीं है।');
     else add(village.id, 'Panchayat profile', village.id === leader.villageId
@@ -49,6 +55,7 @@ export function browserAnswer(village: Village, query: string, history: string[]
     const missing = houses.filter(h => /toilet|sanitation/.test(q) ? !h.hasSanitationToilet :
       /electricity/.test(q) ? !h.hasElectricity : h.drinkingWaterSource !== 'Tap Connection');
     if (official && /which|list/.test(q)) missing.forEach(h => add(h.id, 'Household', h.headName));
+    else if (roman) add(village.id, 'Survey', 'Survey ke ' + houses.length + ' gharon mein se ' + (houses.length - missing.length) + ' mein yeh suvidha hai. ' + missing.length + ' mein nahi hai.');
     else if (hi) add(village.id, 'सर्वेक्षण', 'सर्वे किए गए ' + houses.length + ' परिवारों में से ' + (houses.length - missing.length) + ' को यह सुविधा मिली है। ' + missing.length + ' को नहीं मिली।');
     else add(village.id, 'Survey register', `${houses.length - missing.length} served, ${missing.length} missing out of ${houses.length} surveyed households.`);
   } else if (/road|worst|repair|school/.test(q)) {
@@ -62,6 +69,7 @@ export function browserAnswer(village: Village, query: string, history: string[]
   } else if (/budget|grant/.test(q)) {
     add(village.id, 'Budget', `₹${village.budgetUtilizedLakhs} lakh used out of ₹${village.budgetAllocatedLakhs} lakh.`);
   }
+  if (!citations.length && roman) return local('Mujhe is device ke record mein yeh jaankari nahi mili.');
   if (!citations.length) return local(hi ? "उपलब्ध रिकॉर्ड में यह जानकारी नहीं मिली।" : "I can’t answer that from the records on this device. Try asking about water supply, roads or village schemes.");
   return {engine: 'Browser records', citations, answer: citations.map(c => c.excerpt).join('\n')};
 }

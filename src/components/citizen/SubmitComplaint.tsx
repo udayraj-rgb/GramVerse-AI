@@ -1,3 +1,4 @@
+import { buildComplaint } from '../../services/complaintSubmission';
 import type { ComplaintDraft } from '../../services/complaintGuide';
 import { VoiceNote } from './VoiceNote';
 import React, { useState, useEffect, useRef } from 'react';
@@ -533,47 +534,9 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
     const finalCategory = manual.current ? selectedCategory : nlpFinal.predictedCategory || selectedCategory;
     const cvFinal = cvDetections;
 
-    // Severity & Population estimation for priority calculation
-    const severity = finalCategory === 'Water' ? 5 : finalCategory === 'Road' ? 4 : 3;
-    const pop = finalCategory === 'Water' ? 420 : finalCategory === 'Road' ? 850 : 310;
-    const cost = finalCategory === 'Water' ? 0.35 : finalCategory === 'Road' ? 2.4 : 0.45;
-    const { score } = AiService.calculatePriorityScore(severity, pop, cost);
-
-    const newComplaint: Complaint = {
-      id: 'cmp_' + Date.now().toString(),
-      voiceUrl,
-      citizenId: storageService.getAuthSession()?.user.id || 'usr_citizen_01',
-      citizenName: storageService.getAuthSession()?.user.name || 'Rameshwar Lal Gurjar',
-      citizenPhone: '+91 97850 77889',
-      villageId: village.id,
-      villageName: village.name,
-      title,
-      description,
-      category: finalCategory,
-      status: 'Submitted',
-      priorityScore: score,
-      severity,
-      affectedPopulation: pop,
-      estimatedCostLakhs: cost,
-      location: {
-        lat: gpsLocation.lat,
-        lng: gpsLocation.lng,
-        landmark: landmark || `Ward 3, ${village.name}`
-      },
-      imageUrl: imageUrl || undefined,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      aiOutput: {
-        predictedCategory: nlpFinal.predictedCategory,
-        confidence: nlpFinal.confidence,
-        reasoning: nlpFinal.reasoning,
-        modelVersion: nlpPrediction?.modelVersion || 'Browser keywords',
-        timestamp: new Date().toISOString(),
-        isOverridden: false,
-        cvDetections: cvFinal,
-        cvAnalysisSummary: cvSummary || 'No model result.'
-      }
-    };
+    const newComplaint = buildComplaint(village, {title, description, landmark, category:finalCategory}, {
+      prediction:nlpFinal, gpsLocation, imageUrl, voiceUrl, cvDetections:cvFinal, cvSummary
+    });
 
     try {
       if (await storageService.addComplaint(newComplaint) === false) return;

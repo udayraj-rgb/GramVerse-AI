@@ -62,8 +62,9 @@ When generation fails, GramBot shows a notice and the available local results.
 Use **New chat** to start fresh, **Chat history** to reopen or delete threads and
 the speaker button to read a response aloud. Up to 30 chats are kept in this
 browser per portal identity and village. Anyone using the same demo identity in
-the same browser can reopen them. The user decides whether to submit a grievance
-after selecting **Use in grievance** on their own message. Chat never files it.
+the same browser can reopen them. GramBot answers Hindi in Devanagari, Hinglish
+in Roman letters and English in English. Language is detected per message.
+**Use in grievance** still copies an individual message into the form.
 
 The standard test suites disable external generation. To run the optional live
 two-message test with your configured key, use the same Python environment as
@@ -93,7 +94,10 @@ sharing the demo widely. Test with `node --test tests/grambot.test.mjs`.
 In Citizen Seva, choose **File a complaint** in GramBot or type “I want to file
 a complaint”. Choose **Show steps** for instructions or **Fill it for me** for
 a guided draft. Describe the issue and landmark. Check the suggested category,
-edit the details or cancel. **Review form** transfers the title, description,
+edit the details or cancel. Typing “submit my grievance” prompts for any missing
+details. Press **Submit grievance** in the chat to save the reviewed draft and
+get its tracking ID. Chat uses the village center as an approximate location
+alongside the supplied landmark. **Review form** transfers the title, description,
 category and landmark into Lodge Grievance. Verify the location and optionally
 attach a photo or voice note before pressing **Submit Grievance**.
 

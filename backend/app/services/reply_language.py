@@ -14,6 +14,10 @@ def reply_language(message):
 
 def language_instruction(message):
     language = reply_language(message)
+    if language == "hinglish":
+        return ("Answer this turn ONLY in conversational Hinglish, Hindi written with English letters. "
+                "Use Roman script throughout, including names. Never use Devanagari or English-only prose. "
+                "Example style: Aapke gaon mein paanch gharon ka survey hua hai.")
     if language == "hi":
         return "Answer this turn in Hindi using Devanagari script only. Use natural Hindi, not Roman Hindi or Hinglish. Transliterate names."
     if language == "en":

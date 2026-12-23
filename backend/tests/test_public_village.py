@@ -66,7 +66,7 @@ def test_reply_language_switches_without_losing_context():
     view = dict(villages=[dict(name=body.village)], session={"role":"citizen"})
     for message, expected in [
         ("हमारे सरपंच कौन हैं?", "hi"), ("What are his duties?", "en"),
-        ("hamare gaon me kitne ghar hain", "hi"), ("Why?", "en"),
+        ("hamare gaon me kitne ghar hain", "hinglish"), ("Why?", "en"),
         ("Explain that in Hindi", "hi"), ("अंग्रेजी में बताओ", "en"),
         ("Who is our sarpanch?", "en"), ("और पानी?", "hi"),
     ]:
@@ -74,6 +74,6 @@ def test_reply_language_switches_without_losing_context():
         assert reply_language(message) == expected
         data = payload(body, view, [])
         instruction = data["systemInstruction"]["parts"][0]["text"]
-        assert ("Hindi using Devanagari" if expected == "hi" else "English only") in instruction
+        assert {"hi":"Hindi using Devanagari", "hinglish":"Hindi written with English letters", "en":"English only"}[expected] in instruction
         assert len(data["contents"]) == len(body.turns) + 1
         body.turns.extend([Turn(sender="user", text=message), Turn(sender="assistant", text="OK")])

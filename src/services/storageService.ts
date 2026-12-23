@@ -223,10 +223,11 @@ class StorageService {
     } catch { /* Retry missing evidence on the next refresh. */ }
   }
 
-  private async save(path: string, method: string, data?: unknown) {
+  private async save(path: string, method: string, data?: unknown, onSaved?: (result: any) => void) {
     try {
       const token = this.token;
-      await portal(path, token, method, data);
+      const result = await portal(path, token, method, data);
+      onSaved?.(result);
       if (token !== this.token) return false;
       await this.refresh();
       return token === this.token;
@@ -425,7 +426,7 @@ class StorageService {
   }
 
   async addComplaint(complaint: Complaint) {
-    if (this.live) return this.save('/complaints', 'POST', complaint);
+    if (this.live) return this.save('/complaints', 'POST', complaint, result => { complaint.id = String(result.id); });
     const list = this.getComplaints();
     const updated = [complaint, ...list];
     localStorage.setItem(STORAGE_KEYS.COMPLAINTS, JSON.stringify(updated));

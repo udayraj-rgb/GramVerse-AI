@@ -1,5 +1,9 @@
 [
   [
+    "hinglish",
+    "\\b(?:hinglish|roman(?:ized)? hindi|hindi (?:in|using) (?:english|latin) (?:letters|script))\\b"
+  ],
+  [
     "en",
     "(?:reply|answer|respond|explain|say|translate|write|tell me|speak)(?:\\s+\\w+){0,3}\\s+(?:in|into)\\s+english\\b|(?:english|अंग्रेज़ी|अंग्रेजी|इंग्लिश)\\s+(?:me\\b|mein\\b|mai\\b|में)|^english(?: please)?[.!? ]*$"
   ],
@@ -16,8 +20,8 @@
     "[\\u0900-\\u097f]"
   ],
   [
-    "hi",
-    "\\b(?:kya|kaun|kon|kaise|kaisa|kaisi|kahan|kaha|kab|kyun|kyu|kitn[aei]|kitney|kiska|kisne|hai|hain|hoga|hamar[aei]|humar[aei]|mer[aei]|mujhe|mujhko|batao|btao|bataye|bataiye|bataiyein|bataana|samjhao|dijiye|karo|karein|karna|karni|karu|nahi|nahin|chahiye|unka|unke|uska|uske|unka|aur|dhanyavad|dhanyawad|namaste|shikayat|gaon|gaav|paani|pani|bijli)\\b"
+    "hinglish",
+    "\\b(?:kya|kaun|kon|kaise|kaisa|kaisi|kahan|kaha|kab|kyun|kyu|kitn[aei]|kitney|kiska|kisne|hai|hain|hoga|hamar[aei]|humar[aei]|mer[aei]|mujhe|mujhko|batao|btao|bataye|bataiye|bataiyein|bataana|samjhao|dijiye|karo|karein|karna|karni|karu|nahi|nahin|chahiye|unka|unke|uska|uske|aap|aapka|aapke|tum|tumhara|hum|humko|muje|karo|kardo|krdo|kijiye|kare|krna|krni|hota|hoti|rha|raha|rahi|rahe|hoon|hun|haan|nhi|acha|theek|bolo|bata|bta|do na|ke paas|ke samne|ke liye|mein|kitna|sadak|kachra|safai|namaskar|shukriya|aur|dhanyavad|dhanyawad|namaste|shikayat|gaon|gaav|paani|pani|bijli)\\b"
   ],
   [
     "en",

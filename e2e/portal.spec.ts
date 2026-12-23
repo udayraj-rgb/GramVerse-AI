@@ -180,6 +180,35 @@ test('citizen can get guidance and auto-fill a complaint without submitting', as
   expect(requests).toEqual([]);
 });
 
+for (const offline of [true, false]) {
+  test('submit a reviewed grievance inside chat ' + (offline ? 'in browser' : 'on server'), async ({page}) => {
+    if (offline) await page.route('**/portal/demo', route => route.abort());
+    await login(page, 'citizen');
+    await page.locator('aside').getByText(/GramBot/).click();
+    const sent: string[] = [];
+    page.on('request', r => {
+      if (r.method() === 'POST' && /\/(complaints|chat|village|grambot)$/.test(r.url())) sent.push(r.url());
+    });
+    const input = page.getByPlaceholder(/Ask GramBot/);
+    const send = async (text: string) => { await input.fill(text); await input.press('Enter'); };
+    await send(offline ? 'meri shikayat submit karo' : 'Submit my grievance');
+    await expect(page.getByText(offline ? /Kya dikkat hai/ : /What happened/)).toBeVisible();
+    const issue = offline ? 'Pani ki pipe toot gayi hai' : 'Water pipe leaking at junction';
+    await send(issue);
+    await send(offline ? 'Mandir ke paas' : 'Ward 5 bridge');
+    await send(offline ? 'submit karo' : 'submit my grievance');
+    const button = page.getByRole('button', {name:offline ? 'Shikayat submit karein' : 'Submit grievance', exact:true});
+    await expect(button).toBeVisible();
+    expect(sent).toEqual([]);
+    await button.click();
+    await expect(page.getByText(offline ? /sirf is browser mein save hui hai.*#cmp_/i : /Submitted to the demo server.*#\d+/)).toBeVisible();
+    await expect(button).toHaveCount(0);
+    expect(sent).toHaveLength(offline ? 0 : 1);
+    await page.locator('aside').getByText(/Track/).click();
+    await expect(page.getByText(issue, {exact:true}).first()).toBeVisible();
+  });
+}
+
 test('complaint guide switches languages during a draft', async ({page}) => {
   await login(page, 'citizen');
   await page.locator('aside').getByText(/GramBot/).click();

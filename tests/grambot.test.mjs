@@ -41,5 +41,5 @@ import { replyLanguage } from '../src/services/replyLanguage.js';
 
 test('the current question controls language even after switching scripts', () => {
   assert.deepEqual(['हमारे सरपंच कौन हैं?', 'Who is our sarpanch?', 'kaise?', 'Why?',
-    'Please explain it in Hindi', 'अंग्रेजी में बताओ'].map(replyLanguage), ['hi','en','hi','en','hi','en']);
+    'Please explain it in Hindi', 'अंग्रेजी में बताओ'].map(replyLanguage), ['hi','en','hinglish','en','hi','en']);
 });

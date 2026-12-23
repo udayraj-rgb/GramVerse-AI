@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChatMessage, Village } from '../../types';
+import { buildComplaint } from '../../services/complaintSubmission';
 import { complaintGuide, type ComplaintDraft, type Guide } from '../../services/complaintGuide';
 import { PortalError } from '../../services/apiService';
 import { browserAnswer } from '../../services/browserChat';
@@ -40,6 +41,8 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
   const session = storageService.getAuthSession();
   const key = ['grambot.v1', storageService.isLive() ? 'server' : 'browser', session?.role, session?.user.id, village.id].join(':');
   const [threads, setThreads] = useState<Thread[]>(() => readHistory(key));
+  const saving = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
   const [guide, setGuide] = useState<Guide>();
   const [active, setActive] = useState(threads[0]?.id || '');
   const [showHistory, setShowHistory] = useState(false);
@@ -76,6 +79,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
   }
 
   function open(thread?: Thread) {
+    if (saving.current) return;
     setGuide(undefined);
     controller.current?.abort();
     controller.current = null;
@@ -108,9 +112,42 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
     window.speechSynthesis.speak(utterance);
   }
 
+  const guideText = (en: string, hi: string, roman: string) =>
+    guide?.language === 'hi' ? hi : guide?.language === 'hinglish' ? roman : en;
+
+  async function submitDraft() {
+    if (!onDraft || guide?.step !== 'review' || saving.current || isTyping ||
+        storageService.getAuthSession()?.role !== 'citizen') return;
+    const {title, description, category, landmark} = guide.draft;
+    if (!title?.trim() || !description.trim() || !category || !landmark?.trim()) return;
+    saving.current = true;
+    setSubmitting(true);
+    setVoiceError('');
+    const server = storageService.isLive();
+    try {
+      const complaint = buildComplaint(village, {title, description, category, landmark});
+      if (await storageService.addComplaint(complaint) === false) throw new Error('Save unconfirmed');
+      const receipt = server
+        ? guideText('Submitted to the demo server.', 'डेमो सर्वर पर शिकायत जमा हुई।', 'Demo server par complaint submit ho gayi.')
+        : guideText('Saved in this browser only.', 'शिकायत सिर्फ़ इस ब्राउज़र में दर्ज हुई।', 'Complaint sirf is browser mein save hui hai.');
+      const track = guideText('View it in Track Complaints.', 'इसे Track Complaints में देखें।', 'Status Track Complaints mein dekhein.');
+      setMessages(prev => [...prev, {id:'receipt-' + Date.now(), sender:'assistant', private:true,
+        text:receipt + ' #' + complaint.id + ' · ' + village.name + '\n' + track, timestamp:clock()}]);
+      setGuide(undefined);
+      setInputText('');
+    } catch {
+      setVoiceError(guideText('Could not confirm submission. Check Track Complaints before retrying.',
+        'पुष्टि नहीं हो सकी। फिर कोशिश करने से पहले Track Complaints देखें।',
+        'Confirmation nahi mili. Dobara try karne se pehle Track Complaints check karein.'));
+    } finally {
+      saving.current = false;
+      setSubmitting(false);
+    }
+  }
+
   const handleSend = async (textToSend?: string) => {
     const query = (textToSend || inputText).trim();
-    if (isTyping || !query) return;
+    if (isTyping || saving.current || !query) return;
     const seq = String(Date.now());
     const id = active || seq;
     const userMsg: ChatMessage = {id: 'user-' + seq, sender:'user', text:query, timestamp:clock()};
@@ -228,9 +265,9 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
         </div>
 
         <div className="flex items-center gap-1">
-          <button title="Chat history" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}
+          <button disabled={submitting} title="Chat history" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}
             className="rounded-lg p-2 hover:bg-white/15"><History size={17}/></button>
-          <button title="New chat" onClick={() => open()}
+          <button disabled={submitting} title="New chat" onClick={() => open()}
             className="flex items-center gap-1 text-xs rounded-lg bg-white/15 p-2 hover:bg-white/25">
             <Plus size={16}/><span className="hidden sm:inline">New chat</span>
           </button>
@@ -309,8 +346,18 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
 
               {msg.notice && <p className="text-amber-800 text-xs">{msg.notice}</p>}
               {guide && idx === messages.length - 1 && <div className="flex flex-wrap gap-2">
-                {guide.options.map((option, i) => <button key={option} type="button"
-                  className={'rounded-xl px-3 py-2 text-xs font-medium ' + (i === 0 && guide.step !== 'category'
+                {guide.step === 'review' && <>
+                  <p className="w-full text-[11px] text-slate-600">{village.name} · {storageService.isLive()
+                    ? guideText('Demo server', 'डेमो सर्वर', 'Demo server')
+                    : guideText('Saved only in this browser', 'सिर्फ़ इस ब्राउज़र में सेव होगा', 'Sirf is browser mein save hoga')}</p>
+                  <button type="button" disabled={submitting} onClick={submitDraft}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+                    <Send size={14}/>{submitting ? guideText('Saving…','दर्ज हो रहा है…','Save ho raha hai…')
+                      : guideText('Submit grievance', 'शिकायत जमा करें', 'Shikayat submit karein')}
+                  </button>
+                </>}
+                {guide.options.map((option, i) => <button key={option} type="button" disabled={submitting}
+                  className={'rounded-xl px-3 py-2 text-xs font-medium ' + (i === 0 && !['category','review'].includes(guide.step)
                     ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
                     : 'bg-white border border-slate-200 text-slate-800 hover:border-emerald-500')}
                   onClick={() => handleSend(option)}>{option}</button>)}
@@ -372,7 +419,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
       )}
 
       <div className="text-[10px] text-slate-500 px-3 pt-1">
-        {guide ? 'Draft details stay in this chat until you open the form. Leaving the chat resets the guide.' : connected || hosted ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'GramBot retries the server with each message. Start the backend for Gemini. Avoid personal details.'}
+        {guide ? 'Review your draft before submitting. Leaving the chat resets the guide.' : connected || hosted ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'GramBot retries the server with each message. Start the backend for Gemini. Avoid personal details.'}
       </div>
       {/* Input bar */}
       <form
@@ -400,7 +447,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
 
         <input
           type="text"
-          maxLength={3000} value={inputText}
+          disabled={submitting} maxLength={3000} value={inputText}
           onChange={e => setInputText(e.target.value)}
           placeholder="Ask GramBot…"
           className="min-w-0 flex-1 bg-slate-50 border border-slate-200 text-xs rounded-xl px-3.5 py-2.5 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 text-slate-900"
@@ -410,7 +457,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
           className="p-2.5 rounded-xl bg-slate-800 text-white"><Square size={15}/></button> :
         <button
           type="submit"
-          disabled={isTyping || !inputText.trim()}
+          disabled={submitting || isTyping || !inputText.trim()}
           className="p-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white transition shadow-xs"
         >
           <Send className="w-4 h-4" />
