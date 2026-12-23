@@ -12,12 +12,13 @@ from pydantic import BaseModel, Field
 from langchain_core.prompts import PromptTemplate
 
 from app.core.config import settings
+from app.services.reply_language import language_instruction, reply_language
 
 log = logging.getLogger(__name__)
 _calls = deque(maxlen=2048)
 SAFE = ("KPI-", "Scheme-", "Asset-", "Register-")
 SYSTEM = PromptTemplate.from_template("""You are GramBot, a helpful conversational assistant for GramVerse AI.
-Reply naturally in the user's language and script, including Hindi or conversational Hinglish.
+Use the response language specified for this turn. Prior turns provide context only.
 Use prior turns for follow-ups. Answer general questions directly. Match the requested length.
 Use short paragraphs and plain text. Do not repeat greetings or list sources; the app displays sources.
 The current portal is {role} in {village}. Only use the current supplied facts for claims
@@ -53,13 +54,15 @@ def payload(body, view, citations):
             "\nThese are fictional GramVerse demo records. Identify officeholders explicitly as demo "
             "entries, never as verified real-world officials. A null sarpanch means no name is recorded. "
             "Never infer names from history or another village. Never mention null, JSON or field names. "
-            "Match English questions with English even when they contain local titles such as sarpanch. "
             "For straightforward lookups give a single natural sentence. Say 'in the demo' once, "
             "without extra disclaimers or unrelated suggestions. Answer the specific question first. "
             "For general advice or questions about duties, explain naturally. Distinguish baseline "
             "population from the surveyed sample. Do not mention unrelated figures or repeat a record "
             "verbatim unless asked. No official contact details are available.\n"
             + json.dumps(context, ensure_ascii=False))
+    system += "\n" + language_instruction(body.message) + (
+        " This takes precedence over earlier turns and the language of source records. "
+        "Preserve literal text when the user explicitly requests a translation or exact quotation.")
     contents = []
     for turn in body.turns:
         role = "user" if turn.sender == "user" else "model"
@@ -107,12 +110,13 @@ async def events(request, body, view, local):
     citations = local["citations"]
     # Never send individual complaint text, notices or household lists to Gemini.
     private = any(not d["id"].startswith(SAFE) for d in citations)
-    restricted = "restricted to authorized" in local["answer"]
+    restricted = local.get("private") or "restricted to authorized" in local["answer"]
+    hindi = reply_language(body.message) == "hi"
     if private or restricted or not settings.GEMINI_API_KEY:
         yield {**local, "private": private or restricted}
         return
     if not allowed(request.client.host if request.client else "unknown"):
-        yield {**local, "notice": "Chat limit reached. Try again in a minute."}
+        yield {**local, "notice": "एक मिनट बाद फिर प्रयास करें।" if hindi else "Chat limit reached. Try again in a minute."}
         return
     try:
         text = ""
@@ -124,7 +128,7 @@ async def events(request, body, view, local):
             return
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         log.warning("GramBot generation unavailable (%s)", type(exc).__name__)
-    yield {**local, "notice": "Gemini is unavailable. Showing local results."}
+    yield {**local, "notice": "जेमिनी उपलब्ध नहीं है। स्थानीय रिकॉर्ड दिखाए जा रहे हैं।" if hindi else "Gemini is unavailable. Showing local results."}
 
 
 async def respond(request, body, view, local):

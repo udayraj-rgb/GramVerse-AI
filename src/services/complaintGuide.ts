@@ -1,4 +1,5 @@
 import type { ComplaintCategory } from '../types';
+import { replyLanguage } from './replyLanguage.js';
 import { AiService } from './aiService';
 
 export interface ComplaintDraft {
@@ -34,7 +35,9 @@ function describe(description: string): ComplaintDraft {
 
 export function complaintGuide(input: string, state?: Guide): Reply | undefined {
   const q = input.trim().toLowerCase().replace(/[.!?।]+$/, '').trim();
-  const hindi = state?.hindi ?? /[\u0900-\u097f]|shikayat|karni|karna|mujhe/.test(q);
+  const language = replyLanguage(input);
+  const hindi = language ? language === 'hi' : !!state?.hindi;
+  const labels = hindi ? ['सड़क', 'पानी', 'सफाई', 'बिजली', 'स्कूल', 'स्वास्थ्य'] : categories;
   const say = (en: string, hi: string) => hindi ? hi : en;
   const cancel = say('Cancel', 'रद्द करें');
   const fill = say('Fill it for me', 'फ़ॉर्म भरें');
@@ -54,11 +57,11 @@ export function complaintGuide(input: string, state?: Guide): Reply | undefined 
     if (!draft.landmark) return ask('location', say(
       'Where is the problem? Give a nearby landmark or ward, such as “Ward 4, near the school gate”.',
       'समस्या कहाँ है? वार्ड या पास की कोई जगह बताएं, जैसे “वार्ड 4, स्कूल के पास”।'));
-    if (!draft.category) return ask('category', say('Which category fits best?', 'सही श्रेणी चुनें।'), categories);
+    if (!draft.category) return ask('category', say('Which category fits best?', 'सही श्रेणी चुनें।'), labels);
     return ask('review', [
       say('Here’s your draft. Nothing has been submitted.', 'यह आपका मसौदा है। अभी शिकायत जमा नहीं हुई है।'),
       draft.title, draft.description !== draft.title ? draft.description : '',
-      draft.category + ' · ' + draft.landmark,
+      labels[categories.indexOf(draft.category)] + ' · ' + draft.landmark,
       say('Open the form to review and submit?', 'जाँचने और जमा करने के लिए फ़ॉर्म खोलें?')
     ].filter(Boolean).join('\n'), [review, edit, location, change]);
   }
@@ -86,7 +89,7 @@ export function complaintGuide(input: string, state?: Guide): Reply | undefined 
     return next();
   }
   if (state.step === 'category') {
-    draft = {...draft, category:categories.find(c => c.toLowerCase() === q)};
+    draft = {...draft, category:categories[labels.findIndex(c => c.toLowerCase() === q)]};
   } else if (state.step === 'location') {
     if (q.length < 2 || input.length > 200) return ask('location', say('Please give a short landmark (2–200 characters).','कृपया 2–200 अक्षरों में जगह लिखें।'));
     draft = {...draft, landmark:input};

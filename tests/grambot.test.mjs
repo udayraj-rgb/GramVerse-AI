@@ -35,3 +35,11 @@ test('hosted chat checks origin, redacts contact data and streams split events',
   assert.deepEqual(output.trim().split('\n').map(s=>JSON.parse(s)),
     [{delta:'Hello!'},{answer:'Hello!',engine:'Gemini',citations:[]}]);
 });
+
+
+import { replyLanguage } from '../src/services/replyLanguage.js';
+
+test('the current question controls language even after switching scripts', () => {
+  assert.deepEqual(['हमारे सरपंच कौन हैं?', 'Who is our sarpanch?', 'kaise?', 'Why?',
+    'Please explain it in Hindi', 'अंग्रेजी में बताओ'].map(replyLanguage), ['hi','en','hi','en','hi','en']);
+});

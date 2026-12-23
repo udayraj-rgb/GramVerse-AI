@@ -55,3 +55,25 @@ def test_hosted_conversation_uses_selected_village(monkeypatch):
         assert "Mahendra Patel" in prompts[0] and "Mahendra Patel" not in prompts[1]
         assert "surveyedHouseholds" in prompts[0]
         assert "Rameshwar" not in prompts[0] and "@panchayat" not in prompts[0]
+
+
+def test_reply_language_switches_without_losing_context():
+    from app.services.conversation import payload, Turn
+    from app.routes.public_village import Question
+    from app.services.reply_language import reply_language
+
+    body = Question(village="Kothri Kalan", message="hello")
+    view = dict(villages=[dict(name=body.village)], session={"role":"citizen"})
+    for message, expected in [
+        ("हमारे सरपंच कौन हैं?", "hi"), ("What are his duties?", "en"),
+        ("hamare gaon me kitne ghar hain", "hi"), ("Why?", "en"),
+        ("Explain that in Hindi", "hi"), ("अंग्रेजी में बताओ", "en"),
+        ("Who is our sarpanch?", "en"), ("और पानी?", "hi"),
+    ]:
+        body.message = message
+        assert reply_language(message) == expected
+        data = payload(body, view, [])
+        instruction = data["systemInstruction"]["parts"][0]["text"]
+        assert ("Hindi using Devanagari" if expected == "hi" else "English only") in instruction
+        assert len(data["contents"]) == len(body.turns) + 1
+        body.turns.extend([Turn(sender="user", text=message), Turn(sender="assistant", text="OK")])

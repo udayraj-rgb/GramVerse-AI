@@ -102,7 +102,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
     window.speechSynthesis.cancel();
     if (speaking === msg.id) { setSpeaking(''); return; }
     const utterance = new SpeechSynthesisUtterance(msg.text);
-    utterance.lang = /[\u0900-\u097f]/.test(msg.text) ? 'hi-IN' : lang;
+    utterance.lang = /[\u0900-\u097f]/.test(msg.text) ? 'hi-IN' : 'en-IN';
     utterance.onend = utterance.onerror = () => setSpeaking(prev => prev === msg.id ? '' : prev);
     setSpeaking(msg.id);
     window.speechSynthesis.speak(utterance);

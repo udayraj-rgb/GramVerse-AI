@@ -1,3 +1,5 @@
+import { replyLanguage } from '../src/services/replyLanguage.js';
+
 // Hosted demo only. Village records are handled locally and never included here.
 const callers = new Map();
 
@@ -37,6 +39,9 @@ export default async function handler(req, res) {
     if (contents.at(-1)?.role === role) contents.pop();
     contents.push({role, parts:[{text:redact(turn.text.slice(0,3000))}]});
   }
+  const language = replyLanguage(message);
+  const instruction = language === 'hi' ? 'Reply in Hindi in Devanagari only. Avoid Roman Hindi and Hinglish.'
+    : language === 'en' ? 'Reply in English only. Avoid Hinglish.' : 'Use the language of the latest question.';
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   try {
     const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' +
@@ -44,7 +49,7 @@ export default async function handler(req, res) {
       method:'POST', headers:{'Content-Type':'application/json', 'x-goog-api-key':key},
       signal:AbortSignal.timeout(40000),
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:'You are GramBot in the GramVerse AI demo. Reply naturally in the language of the user, including Hindi, English and Hinglish. Answer general questions and help draft grievances. You cannot access village records or submit forms. Never invent local facts or ask for sensitive identifiers.'}]},
+        systemInstruction:{parts:[{text:'You are GramBot in the GramVerse AI demo. Earlier messages provide context only. ' + instruction + ' Answer general questions and help draft grievances. You cannot access village records or submit forms. Never invent local facts or ask for sensitive identifiers.'}]},
         contents, generationConfig:{maxOutputTokens:1536, temperature:0.4}
       })
     });

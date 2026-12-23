@@ -180,6 +180,23 @@ test('citizen can get guidance and auto-fill a complaint without submitting', as
   expect(requests).toEqual([]);
 });
 
+test('complaint guide switches languages during a draft', async ({page}) => {
+  await login(page, 'citizen');
+  await page.locator('aside').getByText(/GramBot/).click();
+  const input = page.getByPlaceholder(/Ask GramBot/);
+  await input.fill('मुझे शिकायत दर्ज करनी है');
+  await input.press('Enter');
+  await page.getByRole('button', {name:'फ़ॉर्म भरें'}).click();
+  await expect(page.getByText(/क्या समस्या है/)).toBeVisible();
+  await input.fill('Water pipe is leaking');
+  await input.press('Enter');
+  await expect(page.getByText(/Where is the problem/)).toBeVisible();
+  await input.fill('स्कूल के पास');
+  await input.press('Enter');
+  await expect(page.getByText(/यह आपका मसौदा है/)).toBeVisible();
+  await expect(page.getByText(/पानी · स्कूल के पास/)).toBeVisible();
+});
+
 test('guided complaint works offline and supports cancellation and inline details', async ({page}) => {
   await page.route('**/portal/demo', route => route.abort());
   await login(page, 'citizen');

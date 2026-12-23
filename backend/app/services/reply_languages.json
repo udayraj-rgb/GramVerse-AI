@@ -1,0 +1,26 @@
+[
+  [
+    "en",
+    "(?:reply|answer|respond|explain|say|translate|write|tell me|speak)(?:\\s+\\w+){0,3}\\s+(?:in|into)\\s+english\\b|(?:english|अंग्रेज़ी|अंग्रेजी|इंग्लिश)\\s+(?:me\\b|mein\\b|mai\\b|में)|^english(?: please)?[.!? ]*$"
+  ],
+  [
+    "hi",
+    "(?:reply|answer|respond|explain|say|translate|write|tell me|speak)(?:\\s+\\w+){0,3}\\s+(?:in|into)\\s+hindi\\b|(?:hindi|हिंदी|हिन्दी)\\s+(?:me\\b|mein\\b|mai\\b|में)|^hindi(?: please)?[.!? ]*$"
+  ],
+  [
+    "en",
+    "^(?:who|what|when|which|where|how|why|is there|can you|tell me|please explain)\\b"
+  ],
+  [
+    "hi",
+    "[\\u0900-\\u097f]"
+  ],
+  [
+    "hi",
+    "\\b(?:kya|kaun|kon|kaise|kaisa|kaisi|kahan|kaha|kab|kyun|kyu|kitn[aei]|kitney|kiska|kisne|hai|hain|hoga|hamar[aei]|humar[aei]|mer[aei]|mujhe|mujhko|batao|btao|bataye|bataiye|bataiyein|bataana|samjhao|dijiye|karo|karein|karna|karni|karu|nahi|nahin|chahiye|unka|unke|uska|uske|unka|aur|dhanyavad|dhanyawad|namaste|shikayat|gaon|gaav|paani|pani|bijli)\\b"
+  ],
+  [
+    "en",
+    "[a-z]"
+  ]
+]

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database.seed_data import seed_initial_data_if_empty
 from app.models import Base, Complaint, Household, Infrastructure, Village
+from app.services.reply_language import reply_language
 from app.services.conversation import Turn, respond
 from app.services.village_profile import demo_profile
 from app.services.portal import CONDITIONS, TYPES
@@ -67,6 +68,7 @@ async def public_answer(body: Question, response: Response, request: Request):
             q += " " + history[-1][:600].lower()
         if re.search(r"#\d+|\bticket\b", body.message, re.I):
             return Response(status_code=204)
+        hi = reply_language(body.message) == 'hi'
         specific = None
         if re.search(r"complaint|grievance|शिकायत|shikayat", q):
             if not re.search(r"how many|count|कितन|kitn|total", q):
@@ -78,10 +80,13 @@ async def public_answer(body: Question, response: Response, request: Request):
             elif re.search("resolved|closed", q):
                 query, label = query.where(Complaint.status == "resolved"), "resolved"
             count = await db.scalar(query)
+            status = {"total":"कुल", "unresolved":"लंबित", "resolved":"हल की गई"}[label]
             specific = document("Register-" + vid, "Village complaint register",
+                                f"{v.name} में {count} {status} शिकायतें हैं।" if hi else
                                 f"{v.name} has {count} {label} complaints.")
         elif re.search(r"population|जनसंख्या|abaadi|abadi", q) and "survey" not in q:
             specific = document("KPI-" + vid, "Village profile",
+                                f"रिकॉर्ड के अनुसार {v.name} की मूल जनसंख्या {v.population:,} है।" if hi else
                                 f"The baseline population of {v.name} is {v.population:,}.")
         h = Household
         fields = (h.water_tap_available, h.electricity_available, h.toilet_available)

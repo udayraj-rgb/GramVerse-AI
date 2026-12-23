@@ -1,6 +1,7 @@
 """Ground answers in a fresh, permission-filtered view of one village."""
 import logging
 import re
+from app.services.reply_language import reply_language
 from app.services.inference import rank, ROOT, MINI
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ def retrieve(query, docs):
 def answer(view, message, history, schemes):
     village = view["villages"][0]
     name, vid = village["name"], village["id"]
+    hi = reply_language(message) == 'hi'
     q = message.lower().strip()
     if re.search(r"\b(paani|pani|jal|nal)\b|पानी|जल आपूर्ति", q):
         q += " tap water"
@@ -59,7 +61,10 @@ def answer(view, message, history, schemes):
     def kpi(title, text):
         return document(f"KPI-{vid}-{title}", f"{name} · {title}", text)
 
-    def delivery(matches, empty="I couldn't find that in the accessible records. Try a road, scheme or complaint ID."):
+    def delivery(matches, empty=None):
+        if empty is None:
+            empty = ("उपलब्ध रिकॉर्ड में यह जानकारी नहीं मिली। सड़क, योजना या शिकायत संख्या के बारे में पूछें।" if hi else
+                     "I couldn't find that in the accessible records. Try a road, scheme or complaint ID.")
         text = "\n".join(d["excerpt"] for d in matches) if matches else empty
         return dict(answer=text, citations=[dict(d, sourceDoc=f"{name} / {d['id']}") for d in matches],
                     engine="Local records")
@@ -72,11 +77,16 @@ def answer(view, message, history, schemes):
         leader = profile["sarpanch"]
         text = (f"The GramVerse demo profile lists {leader} as sarpanch of {name}." if leader
                 else f"The GramVerse demo has no sarpanch listed for {name}.")
+        if hi:
+            text = (f"डेमो रिकॉर्ड के अनुसार {name} के सरपंच {leader} हैं।" if leader
+                    else f"डेमो रिकॉर्ड में {name} के सरपंच का नाम उपलब्ध नहीं है।")
         return delivery([kpi("Panchayat profile", text)])
     if profile and match(r"\b(?:district|block|state|tehsil)\b|जिला|ज़िला|ब्लॉक"):
         return delivery([kpi("Village profile", f"{name} · {profile['block']} block, "
                              f"{profile['district']} district, {profile['state']}.")])
     if re.fullmatch(r"(hi|hey|hello|namaste|नमस्ते|हेलो|thanks|thank you)[!.? ]*", latest):
+        if hi:
+            return delivery([], "नमस्ते! आप गाँव की सेवाओं, सर्वेक्षण या शिकायत की स्थिति के बारे में पूछ सकते हैं।")
         return delivery([], "Namaste! I can help you find village services, survey figures or the status of a complaint.")
     if re.search(r"complaint|grievance|shikayat|शिकायत", latest) and re.search(
             r"file|lodge|submit|write|draft|raise|register a|kaise|करें|दर्ज", latest):
@@ -96,18 +106,25 @@ def answer(view, message, history, schemes):
         missing = [h for h in houses if not (h[field] == "Tap Connection" if field == "drinkingWaterSource" else h[field])]
         count = village["totalHouseholds"]
         if match(r"which|list|names|कौन") and not official:
-            return delivery([], "Household lists are restricted to authorized officials.")
+            return dict(delivery([], "परिवारों की सूची केवल अधिकृत अधिकारी देख सकते हैं।" if hi else
+                                 "Household lists are restricted to authorized officials."), private=True)
         if not count:
-            return delivery([], "No surveyed households are recorded for this village.")
+            return delivery([], "इस गाँव के लिए कोई परिवार सर्वेक्षण दर्ज नहीं है।" if hi else "No surveyed households are recorded for this village.")
         if official and match(r"which|list|names|कौन"):
             selected = missing if match("lack|without|missing|no |नहीं") else [h for h in houses if h not in missing]
             return delivery([document("Household-" + h["id"], "Household registry",
                             f"{h['headName']} · {label} {'missing' if h in missing else 'recorded'}") for h in selected[:20]],
                             "No matching household records.")
         served = count - len(missing) if official else view["coverage"][field]
+        if hi:
+            service = {"toilet":"शौचालय", "electricity":"बिजली", "tap water":"नल का पानी"}[label]
+            return delivery([kpi(service, f"{name} में सर्वे किए गए {count} परिवारों में से {served} के पास {service} है। {count-served} के पास नहीं है।")])
         return delivery([kpi(label, f"{name}: {served} of {count} surveyed households have {label}. {count-served} lack it.")])
 
     if match(r"population|literacy|household count|how many households|जनसंख्या"):
+        if hi:
+            return delivery([kpi("जनगणना", f"{name} में सर्वे किए गए {village['totalHouseholds']} परिवारों में "
+                                 f"{village['population']} लोग हैं। साक्षरता दर {village['literacyRate']}% है।")])
         return delivery([kpi("census", f"{name} has {village['totalHouseholds']} surveyed households, "
                              f"{village['population']} surveyed residents and {village['literacyRate']}% baseline literacy.")])
 
@@ -130,7 +147,7 @@ def answer(view, message, history, schemes):
                 pairs = [(c, d) for c, d in pairs if c["category"] == category]
                 break
         title = "Village register" if official else "Your register"
-        summary = document("Register-" + vid, title, f"{title} · {len(pairs)} matching complaints.")
+        summary = document("Register-" + vid, title, f"रिकॉर्ड में {len(pairs)} शिकायतें मिलीं।" if hi else f"{title} · {len(pairs)} matching complaints.")
         if match("how many|count|कितन|kitn"):
             return delivery([summary])
         return delivery([summary] + [d for _, d in pairs[:5]])
