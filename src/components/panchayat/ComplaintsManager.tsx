@@ -92,9 +92,9 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
     return true;
   });
 
-  const handleStatusChange = (id: string, status: ComplaintStatus) => {
+  const handleStatusChange = async (id: string, status: ComplaintStatus) => {
     const complaintTitle = selectedComplaint?.title || `Grievance #${id}`;
-    storageService.updateComplaintStatus(id, status, newRemarks || undefined);
+    if (await storageService.updateComplaintStatus(id, status, newRemarks || undefined) === false) return;
     setNewRemarks('');
     refreshList();
 
@@ -454,10 +454,10 @@ export const ComplaintsManager: React.FC<ComplaintsManagerProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       if (window.confirm(`Delete grievance #${selectedComplaint.id} ("${selectedComplaint.title}") permanently?`)) {
                         const delTitle = selectedComplaint.title;
-                        storageService.deleteComplaint(selectedComplaint.id);
+                        if (await storageService.deleteComplaint(selectedComplaint.id) === false) return;
                         setSelectedComplaint(null);
                         refreshList();
                         setToastMessage(`🗑️ Grievance "${delTitle}" permanently removed.`);

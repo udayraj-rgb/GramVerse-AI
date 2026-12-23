@@ -68,7 +68,7 @@ DEV_MOCK_USERS: Dict[str, Dict[str, Any]] = {
 async def verify_firebase_token(token: str) -> Dict[str, Any]:
     """Verifies Firebase ID token or resolves development test token."""
     # 1. Check development mock tokens
-    if settings.DEBUG and token in DEV_MOCK_USERS:
+    if settings.ENV == "test" and token in DEV_MOCK_USERS:
         return DEV_MOCK_USERS[token]
 
     # 2. Verify with Firebase Admin SDK
@@ -78,7 +78,7 @@ async def verify_firebase_token(token: str) -> Dict[str, Any]:
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired Firebase authentication token: {str(e)}",
+            detail="Invalid or expired Firebase authentication token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 

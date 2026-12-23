@@ -1,0 +1,125 @@
+"""Translate database records into the portal's existing display types."""
+import base64
+from io import BytesIO
+from PIL import Image, ImageOps
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import raiseload, joinedload
+from app.models import Complaint, Household, Infrastructure
+from app.models.portal import ComplaintDetails, HouseholdDetails, Notice
+
+STATUSES = {"submitted": "Submitted", "under_review": "In Review",
+            "work_order": "Work Order", "resolved": "Resolved", "in_progress": "Work Order"}
+CONDITIONS = {"operational": "Good", "needs_repair": "Needs Maintenance", "critical": "Critical Repair"}
+TYPES = {"transformer": "Transformer", "road": "Road Stretches", "school": "School", "health_center": "Health Sub-Center",
+         "streetlight": "Solar Streetlight", "water_tank": "Water Tank", "handpump": "Handpump"}
+
+
+def photo_bytes(url):
+    if not url:
+        return None
+    try:
+        prefix, encoded = url.split(",", 1)
+        if prefix not in ("data:image/jpeg;base64", "data:image/png;base64", "data:image/webp;base64"):
+            raise ValueError
+        with Image.open(BytesIO(base64.b64decode(encoded, validate=True)), formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > 25_000_000:
+                raise ValueError
+            image.thumbnail((1920, 1920))
+            output = BytesIO()
+            ImageOps.exif_transpose(image).convert("RGB").save(output, "JPEG", quality=88)
+            return output.getvalue()
+    except (ValueError, OSError, SyntaxError, Image.DecompressionBombError):
+        raise HTTPException(422, "Upload a valid JPEG, PNG or WebP photo under 6 MB and 25 MP.")
+
+
+def location(row, village):
+    return dict(lat=row.latitude if row.latitude is not None else village.latitude or 0,
+                lng=row.longitude if row.longitude is not None else village.longitude or 0)
+
+
+def household(h, v, details):
+    data = dict(aadhaarLastFour="", rationCardType="None", isKisanRegistered=False,
+                matchedSchemeIds=[], volunteerName="Registry")
+    data.update(details or {})
+    data.update(id=str(h.id), villageId=str(v.id), villageName=v.name, headName=h.household_head,
+                familySize=h.family_size, annualIncome=round(h.monthly_income * 12, 2),
+                landHoldingAcres=h.land_holding_acres, casteCategory=h.caste_category,
+                hasSanitationToilet=h.toilet_available, hasElectricity=h.electricity_available,
+                surveyedAt=h.created_at, location=location(h, v))
+    data.setdefault("drinkingWaterSource", "Tap Connection" if h.water_tap_available else "Other")
+    return data
+
+
+def asset(a, v):
+    meta = a.extra_data or {}
+    return dict(id=str(a.id), villageId=str(v.id), villageName=v.name, name=a.name,
+                type=TYPES.get(a.type, a.type), condition=CONDITIONS.get(a.condition_status, a.condition_status),
+                location=dict(**location(a, v), description=meta.get("description", "")),
+                installYear=meta.get("installYear", 0), beneficiariesCount=meta.get("beneficiariesCount", 0),
+                lastInspected=a.updated_at)
+
+
+def issue(c, v, details):
+    d = details or {}
+    category = c.ai_category or "Road"
+    severity, pop, cost = d.get("severity", 3), d.get("affectedPopulation", 0), d.get("estimatedCostLakhs", 1)
+    return dict(id=str(c.id), citizenId="panch_" + str(v.id) if d.get("publicWork") else str(c.citizen_id), citizenName=c.citizen.name if c.citizen else "Citizen",
+                citizenPhone=c.citizen.phone if c.citizen and not d.get("publicWork") else None, villageId=str(v.id), villageName=v.name,
+                title=d.get("title", c.description[:80]), description=c.description,
+                category=c.official_override_category or category, status=STATUSES.get(c.status, "In Review"),
+                severity=severity, affectedPopulation=pop, estimatedCostLakhs=cost,
+                priorityScore=round(severity * pop / cost, 2), hasPhoto=d.get("hasPhoto", False),
+                location=dict(**location(c, v), landmark=d.get("landmark", v.name)),
+                createdAt=c.created_at, updatedAt=c.updated_at, panchayatRemarks=c.official_remarks,
+                aiOutput=dict(predictedCategory=d.get("prediction", category), confidence=c.ai_confidence or 0,
+                              reasoning="Keyword classification", modelVersion=c.model_version or "Manual",
+                              timestamp=c.created_at, cvDetections=[], isOverridden=bool(c.official_override_category),
+                              overriddenCategory=c.official_override_category, overrideReason=d.get("reason")))
+
+
+def metrics(v, households, assets, issues):
+    count = len(households)
+    water, electricity, sanitation = [
+        round(100 * sum(bool(getattr(h, field)) for h in households) / count, 1) if count else 0
+        for field in ("water_tap_available", "electricity_available", "toilet_available")]
+    roads = [a for a in assets if a.type in ("road", "Road Stretches")]
+    quality = round(100 * sum(a.condition_status == "operational" for a in roads) / len(roads)) if roads else 0
+    scores = [water, electricity, sanitation] + ([quality] if roads else [])
+    resolved = sum(c.status == "resolved" for c in issues)
+    return dict(id=str(v.id), name=v.name, block=v.block, district=v.district, state=v.state,
+                population=sum(h.family_size for h in households) if count else 0,
+                literacyRate=v.literacy_rate, totalHouseholds=count, waterCoveragePct=water,
+                electricityCoveragePct=electricity, sanitationCoveragePct=sanitation,
+                roadQualityIndex=quality, developmentIndex=round(sum(scores) / len(scores), 1),
+                activeComplaints=len(issues) - resolved, resolvedComplaints=resolved,
+                budgetAllocatedLakhs=0, budgetUtilizedLakhs=0, center=[v.latitude or 0, v.longitude or 0])
+
+
+async def snapshot(db, user, villages):
+    official = user.role in ("admin", "panchayat")
+    houses = (await db.execute(select(Household, HouseholdDetails.data).options(raiseload("*"))
+              .outerjoin(HouseholdDetails).where(Household.village_id.in_(villages))
+              .order_by(Household.id.desc()))).all()
+    assets = (await db.scalars(select(Infrastructure).where(Infrastructure.village_id.in_(villages)))).all()
+    query = select(Complaint, ComplaintDetails.data).options(
+        raiseload("*"), joinedload(Complaint.citizen).raiseload("*")).outerjoin(ComplaintDetails).where(
+            Complaint.village_id.in_(villages)).order_by(Complaint.id.desc())
+    if user.role == "citizen":
+        query = query.where((Complaint.citizen_id == user.id) |
+                            (ComplaintDetails.data["publicWork"].as_boolean() == True))
+    elif not official:
+        query = query.where(False)
+    issues = (await db.execute(query)).all()
+    notices = await db.scalars(select(Notice).where(Notice.village_id.in_(villages)).order_by(Notice.id.desc()))
+    return dict(
+        session=dict(isAuthenticated=True, role=user.role, user=dict(id=str(user.id), name=user.name,
+                     email=user.email, phone=user.phone, designation=user.role.title(),
+                     villageId=str(user.village_id), villageName=villages[user.village_id].name)),
+        villages=[metrics(v, [h for h, _ in houses if h.village_id == v.id],
+                          [a for a in assets if a.village_id == v.id],
+                          [c for c, _ in issues if c.village_id == v.id]) for v in villages.values()],
+        households=[household(h, villages[h.village_id], d) for h, d in houses] if official else [],
+        infrastructure=[asset(a, villages[a.village_id]) for a in assets],
+        complaints=[issue(c, villages[c.village_id], d) for c, d in issues],
+        notices=[dict(n.data, id=str(n.id), villageId=str(n.village_id), date=n.created_at) for n in notices])

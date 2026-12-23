@@ -120,7 +120,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* Reset Demo Data */}
           <button
-            onClick={handleResetData}
+            hidden={storageService.isLive()} onClick={handleResetData}
             className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
             title="Reset demo data"
           >

@@ -135,8 +135,8 @@ export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village 
       affectedPopulation: sandboxPopulation,
       estimatedCostLakhs: sandboxCost,
       location: {
-        lat: village.center ? village.center[0] + (Math.random() - 0.5) * 0.004 : 23.0 + Math.random() * 0.01,
-        lng: village.center ? village.center[1] + (Math.random() - 0.5) * 0.004 : 77.0 + Math.random() * 0.01,
+        lat: village.center ? village.center[0] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.004) : 23.0 + Math.random() * 0.01,
+        lng: village.center ? village.center[1] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.004) : 77.0 + Math.random() * 0.01,
         landmark: proposalLandmark.trim() || `${village.name} Ward Intervention`
       },
       createdAt: new Date().toISOString(),
@@ -152,7 +152,7 @@ export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village 
       panchayatRemarks: `Formally resolved during Gram Sabha meeting on ${new Date().toLocaleDateString('en-IN')}`
     };
 
-    await storageService.addComplaint(newProposal);
+    if (await storageService.addComplaint(newProposal) === false) { setIsSubmitting(false); return; }
     setIsSubmitting(false);
 
     setToastMessage({
@@ -165,7 +165,7 @@ export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village 
   };
 
   const handleUpdateStatus = async (id: string, newStatus: Complaint['status'], title: string) => {
-    await storageService.updateComplaintStatus(id, newStatus);
+    if (await storageService.updateComplaintStatus(id, newStatus) === false) return;
     setToastMessage({
       text: newStatus === 'Resolved'
         ? `✅ "${title}" marked as Resolved and archived from active planning backlog.`
@@ -174,9 +174,9 @@ export const DevelopmentPlanner: React.FC<DevelopmentPlannerProps> = ({ village 
     });
   };
 
-  const handleDeleteItem = (id: string, title: string) => {
+  const handleDeleteItem = async (id: string, title: string) => {
     if (window.confirm(`Delete "${title}" from the ${village.name} Action Register?`)) {
-      storageService.deleteComplaint(id);
+      if (await storageService.deleteComplaint(id) === false) return;
       setToastMessage({
         text: `🗑️ Item "${title}" removed from the register.`,
         type: 'delete'

@@ -116,7 +116,7 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
   };
 
   // Save Edit Action
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingHousehold) return;
 
@@ -148,7 +148,7 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
       matchedSchemeIds: matchResult.eligible.map(e => e.scheme.id),
     };
 
-    storageService.updateHousehold(updated);
+    if (await storageService.updateHousehold(updated) === false) return;
     setEditingHousehold(null);
     showToast(`Citizen profile for "${updated.headName}" updated successfully with ${updated.matchedSchemeIds.length} matched welfare schemes.`, 'success');
   };
@@ -159,10 +159,10 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
   };
 
   // Confirm Delete Action
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingHousehold) return;
     const citizenName = deletingHousehold.headName;
-    storageService.deleteHousehold(deletingHousehold.id);
+    if (await storageService.deleteHousehold(deletingHousehold.id) === false) return;
     setDeletingHousehold(null);
     showToast(`Citizen record for "${citizenName}" was permanently removed from ${village.name} Panchayat registry.`, 'danger');
   };
@@ -171,7 +171,7 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
   const handleOpenAdd = () => {
     setFormData({
       headName: '',
-      aadhaarLastFour: Math.floor(1000 + Math.random() * 9000).toString(),
+      aadhaarLastFour: storageService.isLive() ? '' : Math.floor(1000 + Math.random() * 9000).toString(),
       familySize: 4,
       annualIncome: 55000,
       casteCategory: 'OBC',
@@ -186,7 +186,7 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
   };
 
   // Save Add Action
-  const handleSaveAdd = (e: React.FormEvent) => {
+  const handleSaveAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.headName.trim()) return;
 
@@ -206,7 +206,7 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
       villageId: village.id,
       villageName: village.name,
       headName: formData.headName.trim(),
-      aadhaarLastFour: formData.aadhaarLastFour.trim().slice(-4) || '9999',
+      aadhaarLastFour: formData.aadhaarLastFour.trim().slice(-4) || (storageService.isLive() ? '' : '9999'),
       familySize: Math.max(1, Number(formData.familySize) || 1),
       annualIncome: Math.max(0, Number(formData.annualIncome) || 0),
       casteCategory: formData.casteCategory,
@@ -220,12 +220,12 @@ export const HouseholdRegistry: React.FC<HouseholdRegistryProps> = ({ village })
       surveyedAt: new Date().toISOString(),
       volunteerName: 'Gram Panchayat Secretary',
       location: {
-        lat: village.center[0] + (Math.random() - 0.5) * 0.005,
-        lng: village.center[1] + (Math.random() - 0.5) * 0.005,
+        lat: village.center[0] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.005),
+        lng: village.center[1] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.005),
       }
     };
 
-    storageService.addHousehold(newHh);
+    if (await storageService.addHousehold(newHh) === false) return;
     setIsAddModalOpen(false);
     showToast(`New citizen "${newHh.headName}" successfully enrolled in ${village.name} Family Registry.`, 'success');
   };

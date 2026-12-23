@@ -101,11 +101,11 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
     return () => window.removeEventListener('gramverse-storage-change', handleUpdate);
   }, [village.id]);
 
-  const handlePublishNotice = (e: React.FormEvent) => {
+  const handlePublishNotice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!noticeTitle.trim() || !noticeContent.trim()) return;
 
-    storageService.addNotice({
+    if (await storageService.addNotice({
       villageId: village.id,
       title: noticeTitle.trim(),
       content: noticeContent.trim(),
@@ -113,7 +113,7 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
       priority: noticePriority,
       authorName: 'Rajesh Sharma',
       authorRole
-    });
+    }) === false) return;
 
     setPublishSuccess(true);
     setNoticeTitle('');
@@ -199,9 +199,9 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
       {/* Village Key Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Village Population"
+          title={storageService.isLive() ? "Surveyed Population" : "Village Population"}
           value={village.population.toLocaleString()}
-          subtitle={`${village.totalHouseholds} Enrolled Households`}
+          subtitle={`${village.totalHouseholds} Enrolled Households${village.literacyRate == null ? "" : " · " + village.literacyRate + "% literacy"}`}
           icon={<Users className="w-5 h-5 text-emerald-600" />}
           colorTheme="emerald"
         />
@@ -222,11 +222,11 @@ export const PanchayatDashboard: React.FC<PanchayatDashboardProps> = ({
         />
         <StatCard
           title="15th FC Grants"
-          value={`₹${village.budgetUtilizedLakhs}L`}
-          subtitle={`Allocated: ₹${village.budgetAllocatedLakhs} Lakhs`}
+          value={village.budgetAllocatedLakhs ? `₹${village.budgetUtilizedLakhs}L` : "—"}
+          subtitle={village.budgetAllocatedLakhs ? `Allocated: ₹${village.budgetAllocatedLakhs} Lakhs` : "Allocation unavailable"}
           icon={<FileCheck2 className="w-5 h-5 text-indigo-600" />}
           colorTheme="indigo"
-          trend={{ value: `${((village.budgetUtilizedLakhs / village.budgetAllocatedLakhs) * 100).toFixed(0)}% utilized`, isPositive: true }}
+          trend={!village.budgetAllocatedLakhs ? undefined : { value: `${((village.budgetUtilizedLakhs / village.budgetAllocatedLakhs) * 100).toFixed(0)}% utilized`, isPositive: true }}
         />
       </div>
 

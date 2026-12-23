@@ -1,6 +1,7 @@
 import { Complaint, Household, InfrastructureAsset, OfflineSurveyRecord, UserRole, Village, PanchayatNotice, AuthSession } from '../types';
 import { MOCK_COMPLAINTS, MOCK_HOUSEHOLDS, MOCK_INFRASTRUCTURE, MOCK_VILLAGES } from '../data/mockData';
-import { apiService } from './apiService';
+import { AiService } from './aiService';
+import { portal, request, PortalError, Snapshot } from './apiService';
 
 const STORAGE_KEYS = {
   ROLE: 'gramverse_current_role',
@@ -55,13 +56,108 @@ export const INITIAL_MOCK_NOTICES: PanchayatNotice[] = [
 const CURRENT_DATA_VERSION = 'v6_smooth_speed_optimized';
 
 class StorageService {
-  private isBackendReachable: boolean = false;
+  private live?: Snapshot;
+  private version = 0;
+  private photos = new Map<string, string>();
+  private syncing?: Promise<{syncedCount: number; errors: number; backendSynced: boolean}>;
+  private token = sessionStorage.getItem('gramverse.portal') || '';
+  restoring = !!this.token;
+  stale = false;
 
   constructor() {
     this.ensureFreshVersionData();
-    this.checkAndSyncBackend();
+    const reconnect = () => {
+      this.notifyChange();
+      if (this.live && this.isOnline()) void this.refresh();
+    };
+    window.addEventListener('online', reconnect);
+    window.addEventListener('offline', () => this.notifyChange());
+    window.addEventListener('focus', reconnect);
+    window.setInterval(() => {
+      if (this.live && this.isOnline() && !document.hidden) void this.refresh();
+    }, 15000);
   }
 
+  isLive() { return !!this.live; }
+
+  async signIn(email: string, password: string, role: UserRole) {
+    const { token } = await portal('/login', '', 'POST', { email, password, role });
+    const snapshot: Snapshot = await portal('/snapshot', token);
+    sessionStorage.setItem('gramverse.portal', token);
+    localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
+    this.token = token;
+    this.live = snapshot;
+    this.stale = false;
+    this.notifyChange();
+    void this.refresh();
+    return snapshot.session;
+  }
+
+  async restore() {
+    if (!this.restoring || this.version) return;
+    await this.refresh();
+    this.restoring = false;
+    this.notifyChange();
+  }
+
+  async refresh() {
+    const token = this.token;
+    if (!token) return;
+    const version = ++this.version;
+    try {
+      const next: Snapshot = await portal('/snapshot', token);
+      if (version !== this.version) return;
+      this.live = next;
+      this.stale = false;
+      for (const [id, url] of this.photos) {
+        if (!next.complaints.some(c => c.id === id && c.hasPhoto)) {
+          URL.revokeObjectURL(url);
+          this.photos.delete(id);
+        }
+      }
+      for (const c of next.complaints) {
+        if (!c.hasPhoto) continue;
+        const preview = AiService.analyzeImageCV(c.category);
+        c.aiOutput.cvDetections = preview.detections;
+        c.aiOutput.cvAnalysisSummary = preview.summary;
+        c.imageUrl = this.photos.get(c.id);
+        if (!c.imageUrl) void this.loadPhoto(c, version);
+      }
+      this.notifyChange();
+      if (this.isOnline() && this.getOfflineQueue().length) void this.syncOfflineQueue();
+    } catch (error) {
+      if (version !== this.version) return;
+      if (error instanceof PortalError && error.status === 401) this.clearAuthSession();
+      else {
+        this.stale = true;
+        this.notifyChange();
+      }
+    }
+  }
+
+  private async loadPhoto(c: Complaint, version: number) {
+    try {
+      const blob = await (await request('/complaints/' + c.id + '/photo', this.token)).blob();
+      if (this.version !== version) return;
+      c.imageUrl = URL.createObjectURL(blob);
+      this.photos.set(c.id, c.imageUrl);
+      this.notifyChange();
+    } catch { /* Retry missing evidence on the next refresh. */ }
+  }
+
+  private async save(path: string, method: string, data?: unknown) {
+    try {
+      const token = this.token;
+      await portal(path, token, method, data);
+      if (token !== this.token) return false;
+      await this.refresh();
+      return token === this.token;
+    } catch (error) {
+      if (error instanceof PortalError && error.status === 401) this.clearAuthSession();
+      window.alert(error instanceof PortalError ? error.message : 'Could not confirm the save. Check the connection and refresh before retrying.');
+      return false;
+    }
+  }
   /** Ensure browser localStorage doesn't hold stale or outdated village/complaint data */
   private ensureFreshVersionData() {
     try {
@@ -82,32 +178,9 @@ class StorageService {
     window.dispatchEvent(new Event('gramverse-storage-change'));
   }
 
-  /** Probe FastAPI backend on startup and optionally pull fresh database entities */
-  async checkAndSyncBackend(): Promise<boolean> {
-    try {
-      const health = await apiService.checkHealth();
-      this.isBackendReachable = !!(health && health.status === 'healthy');
-      if (this.isBackendReachable) {
-        // Optionally fetch and merge live backend data into local cache
-        const backendVillages = await apiService.getVillages();
-        if (backendVillages && backendVillages.length > 0) {
-          // Keep backend synchronized
-          localStorage.setItem(STORAGE_KEYS.BACKEND_SYNCED, 'true');
-        }
-      }
-    } catch {
-      this.isBackendReachable = false;
-    }
-    this.notifyChange();
-    return this.isBackendReachable;
-  }
-
-  getBackendStatus(): boolean {
-    return this.isBackendReachable;
-  }
-
   // Auth Session Management
   getAuthSession(): AuthSession | null {
+    if (this.token) return this.live?.session || null;
     const saved = localStorage.getItem(STORAGE_KEYS.AUTH_SESSION);
     if (!saved) return null;
     try {
@@ -118,6 +191,7 @@ class StorageService {
   }
 
   setAuthSession(session: AuthSession) {
+    if (this.live) return;
     localStorage.setItem(STORAGE_KEYS.AUTH_SESSION, JSON.stringify(session));
     this.setCurrentRole(session.role);
     if (session.user.villageId) {
@@ -127,6 +201,14 @@ class StorageService {
   }
 
   clearAuthSession() {
+    if (this.token) void portal('/logout', this.token, 'POST').catch(() => {});
+    sessionStorage.removeItem('gramverse.portal');
+    this.token = '';
+    this.version++;
+    this.photos.forEach(url => URL.revokeObjectURL(url));
+    this.photos.clear();
+    this.live = undefined;
+    this.stale = false;
     localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
     this.notifyChange();
   }
@@ -237,22 +319,25 @@ class StorageService {
   }
 
   getVillages(): Village[] {
-    return MOCK_VILLAGES;
+    return this.live?.villages ?? MOCK_VILLAGES;
   }
 
   // Online / Offline Simulation for PWA
   isOnline(): boolean {
+    if (this.live && !navigator.onLine) return false;
     const saved = localStorage.getItem(STORAGE_KEYS.ONLINE_STATUS);
     return saved !== null ? JSON.parse(saved) : true;
   }
 
   setOnline(online: boolean) {
     localStorage.setItem(STORAGE_KEYS.ONLINE_STATUS, JSON.stringify(online));
+    if (online && this.live) void this.refresh();
     this.notifyChange();
   }
 
   // Complaints
   getComplaints(): Complaint[] {
+    if (this.live) return this.live.complaints;
     const saved = localStorage.getItem(STORAGE_KEYS.COMPLAINTS);
     if (!saved) {
       localStorage.setItem(STORAGE_KEYS.COMPLAINTS, JSON.stringify(MOCK_COMPLAINTS));
@@ -262,27 +347,16 @@ class StorageService {
   }
 
   async addComplaint(complaint: Complaint) {
+    if (this.live) return this.save('/complaints', 'POST', complaint);
     const list = this.getComplaints();
     const updated = [complaint, ...list];
     localStorage.setItem(STORAGE_KEYS.COMPLAINTS, JSON.stringify(updated));
     this.notifyChange();
 
-    // If online and backend reachable, post directly to FastAPI backend
-    if (this.isOnline()) {
-      try {
-        await apiService.submitComplaint({
-          village_id: 1, // Default demonstration village ID
-          description: `${complaint.title}: ${complaint.description}`,
-          latitude: complaint.location.lat,
-          longitude: complaint.location.lng
-        });
-      } catch {
-        // Safe fallback - already saved in local cache
-      }
-    }
   }
 
   async updateComplaintStatus(id: string, status: Complaint['status'], remarks?: string) {
+    if (this.live) return this.save('/complaints/' + id, 'PATCH', { status, remarks });
     const list = this.getComplaints();
     const updated = list.map(c => {
       if (c.id === id) {
@@ -298,24 +372,18 @@ class StorageService {
     localStorage.setItem(STORAGE_KEYS.COMPLAINTS, JSON.stringify(updated));
     this.notifyChange();
 
-    // Sync to backend if numeric ID or matched
-    if (this.isOnline()) {
-      const numId = parseInt(id.replace(/\D/g, ''), 10);
-      if (!isNaN(numId)) {
-        const backendStatus = status === 'Resolved' ? 'resolved' : 'under_review';
-        await apiService.updateComplaintStatus(numId, backendStatus, remarks).catch(() => null);
-      }
-    }
   }
 
-  deleteComplaint(id: string) {
+  async deleteComplaint(id: string) {
+    if (this.live) return this.save('/complaints/' + id, 'DELETE');
     const list = this.getComplaints();
     const updated = list.filter(c => c.id !== id);
     localStorage.setItem(STORAGE_KEYS.COMPLAINTS, JSON.stringify(updated));
     this.notifyChange();
   }
 
-  overrideComplaintCategory(id: string, newCategory: Complaint['category'], reason: string, userDesignation: string) {
+  async overrideComplaintCategory(id: string, newCategory: Complaint['category'], reason: string, userDesignation: string) {
+    if (this.live) return this.save('/complaints/' + id, 'PATCH', {category: newCategory, reason});
     const list = this.getComplaints();
     const updated = list.map(c => {
       if (c.id === id) {
@@ -340,6 +408,7 @@ class StorageService {
 
   // Households
   getHouseholds(): Household[] {
+    if (this.live) return this.live.households;
     const saved = localStorage.getItem(STORAGE_KEYS.HOUSEHOLDS);
     if (!saved) {
       localStorage.setItem(STORAGE_KEYS.HOUSEHOLDS, JSON.stringify(MOCK_HOUSEHOLDS));
@@ -349,43 +418,24 @@ class StorageService {
   }
 
   async addHousehold(household: Household) {
+    if (this.live) return this.save('/surveys/' + household.id, 'PUT', household);
     const list = this.getHouseholds();
     const updated = [household, ...list];
     localStorage.setItem(STORAGE_KEYS.HOUSEHOLDS, JSON.stringify(updated));
     this.notifyChange();
 
-    if (this.isOnline()) {
-      try {
-        await apiService.createHousehold({
-          village_id: 1,
-          household_head: household.headName,
-          family_size: household.familySize,
-          monthly_income: household.annualIncome / 12,
-          housing_type: household.hasSanitationToilet ? 'pucca' : 'kutcha',
-          pucca_house: household.drinkingWaterSource === 'Tap Connection',
-          land_holding_acres: household.landHoldingAcres,
-          water_tap_available: household.drinkingWaterSource === 'Tap Connection',
-          electricity_available: household.hasElectricity,
-          toilet_available: household.hasSanitationToilet,
-          caste_category: household.casteCategory,
-          qr_code_id: `QR-KOTHRI-${household.aadhaarLastFour}`,
-          latitude: household.location.lat,
-          longitude: household.location.lng
-        });
-      } catch {
-        // Fallback gracefully
-      }
-    }
   }
 
-  updateHousehold(updatedHousehold: Household) {
+  async updateHousehold(updatedHousehold: Household) {
+    if (this.live) return this.save('/households/' + updatedHousehold.id, 'PUT', updatedHousehold);
     const list = this.getHouseholds();
     const updated = list.map(h => (h.id === updatedHousehold.id ? updatedHousehold : h));
     localStorage.setItem(STORAGE_KEYS.HOUSEHOLDS, JSON.stringify(updated));
     this.notifyChange();
   }
 
-  deleteHousehold(id: string) {
+  async deleteHousehold(id: string) {
+    if (this.live) return this.save('/households/' + id, 'DELETE');
     const list = this.getHouseholds();
     const updated = list.filter(h => h.id !== id);
     localStorage.setItem(STORAGE_KEYS.HOUSEHOLDS, JSON.stringify(updated));
@@ -394,6 +444,7 @@ class StorageService {
 
   // Infrastructure
   getInfrastructure(): InfrastructureAsset[] {
+    if (this.live) return this.live.infrastructure;
     const saved = localStorage.getItem(STORAGE_KEYS.INFRASTRUCTURE);
     if (!saved) {
       localStorage.setItem(STORAGE_KEYS.INFRASTRUCTURE, JSON.stringify(MOCK_INFRASTRUCTURE));
@@ -411,7 +462,7 @@ class StorageService {
 
   // Offline Survey Queue
   getOfflineQueue(): OfflineSurveyRecord[] {
-    const saved = localStorage.getItem(STORAGE_KEYS.OFFLINE_QUEUE);
+    const saved = localStorage.getItem(this.queueKey());
     if (!saved) return [];
     return JSON.parse(saved);
   }
@@ -427,70 +478,57 @@ class StorageService {
       status: 'pending'
     };
     queue.push(record);
-    localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(queue));
+    localStorage.setItem(this.queueKey(), JSON.stringify(queue));
     this.notifyChange();
     return record;
   }
 
-  /**
-   * Synchronize pending offline surveys directly with the FastAPI backend database.
-   * If backend is online, dispatches batch payload to /api/v1/surveys/sync.
-   */
-  async syncOfflineQueue(): Promise<{ syncedCount: number; errors: number; backendSynced: boolean }> {
-    const queue = this.getOfflineQueue();
-    const pendingItems = queue.filter(q => !q.synced);
+  private queueKey() {
+    return this.live ? STORAGE_KEYS.OFFLINE_QUEUE + ':' + this.live.session.user.id : STORAGE_KEYS.OFFLINE_QUEUE;
+  }
+
+  syncOfflineQueue() {
+    if (!this.syncing) {
+      this.syncing = this.flushQueue().finally(() => { this.syncing = undefined; });
+    }
+    return this.syncing;
+  }
+
+  private async flushQueue() {
+    const key = this.queueKey();
+    const token = this.token;
     let syncedCount = 0;
-    let backendSynced = false;
-
-    if (pendingItems.length === 0) {
-      return { syncedCount: 0, errors: 0, backendSynced: false };
-    }
-
-    // Try synchronizing with FastAPI backend first if online
-    if (this.isOnline()) {
+    for (const item of this.getOfflineQueue()) {
+      if (!this.isOnline() || token !== this.token) break;
+      let ok = false;
       try {
-        const batchPayload = pendingItems.map(item => ({
-          client_uuid: item.id.replace('off_', 'uuid_') + '_' + Date.now(),
-          survey_type: item.type,
-          survey_data: item.payload,
-          latitude: item.payload?.location?.lat || 23.0722,
-          longitude: item.payload?.location?.lng || 76.8296,
-          household_qr_code: item.payload?.aadhaarLastFour ? `QR-KOTHRI-${item.payload.aadhaarLastFour}` : undefined
-        }));
-
-        const backendResult = await apiService.syncSurveys(batchPayload);
-        if (backendResult && backendResult.synced_count > 0) {
-          backendSynced = true;
+        if (this.live) {
+          const result = await portal('/surveys/' + item.id, token, 'PUT', item.payload);
+          ok = result.ack === item.id;
+        } else {
+          if (item.type === 'household') await this.addHousehold(item.payload);
+          else this.addInfrastructure(item.payload);
+          ok = true;
         }
-      } catch {
-        backendSynced = false;
-      }
+      } catch { /* Preserve failed and unconfirmed records for replay. */ }
+      if (token !== this.token) break;
+      const current = this.getOfflineQueue();
+      const pending = current.find(row => row.id === item.id);
+      if (!pending) continue;
+      pending.syncAttempts++;
+      pending.status = 'failed';
+      if (ok) syncedCount++;
+      localStorage.setItem(key, JSON.stringify(current.filter(row => !ok || row.id !== item.id)));
+      this.notifyChange();
     }
-
-    // Update local state and master entities
-    queue.forEach(item => {
-      if (!item.synced) {
-        if (item.type === 'household') {
-          this.addHousehold(item.payload);
-        } else if (item.type === 'infrastructure') {
-          this.addInfrastructure(item.payload);
-        }
-        item.status = 'synced';
-        item.synced = true;
-        syncedCount++;
-      }
-    });
-
-    const remainingPending = queue.filter(q => !q.synced);
-    localStorage.setItem(STORAGE_KEYS.OFFLINE_QUEUE, JSON.stringify(remainingPending));
-    this.notifyChange();
-
-    return { syncedCount, errors: 0, backendSynced };
+    if (syncedCount && token && token === this.token) await this.refresh();
+    return { syncedCount, errors: this.getOfflineQueue().length, backendSynced: !!token && syncedCount > 0 };
   }
 
   // Notice Board Operations
   getNotices(villageId?: string): PanchayatNotice[] {
     try {
+      if (this.live) return this.live.notices.filter(n => !villageId || n.villageId === villageId);
       const saved = localStorage.getItem(STORAGE_KEYS.NOTICES);
       let list: PanchayatNotice[] = saved ? JSON.parse(saved) : INITIAL_MOCK_NOTICES;
       if (villageId) {
@@ -502,7 +540,8 @@ class StorageService {
     }
   }
 
-  addNotice(notice: Omit<PanchayatNotice, 'id' | 'date'>): PanchayatNotice {
+  async addNotice(notice: Omit<PanchayatNotice, 'id' | 'date'>) {
+    if (this.live) return this.save('/notices', 'POST', notice);
     const list = this.getNotices();
     const newNotice: PanchayatNotice = {
       ...notice,
@@ -517,7 +556,8 @@ class StorageService {
     return newNotice;
   }
 
-  deleteNotice(id: string) {
+  async deleteNotice(id: string) {
+    if (this.live) return this.save('/notices/' + id, 'DELETE');
     const list = this.getNotices();
     const updated = list.filter(n => n.id !== id);
     try {

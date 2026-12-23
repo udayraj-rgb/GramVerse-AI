@@ -65,10 +65,10 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
   const [landmark, setLandmark] = useState('');
   const [imageUrl, setImageUrl] = useState<string>('');
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number }>({
-    lat: village.center[0] + (Math.random() - 0.5) * 0.005,
-    lng: village.center[1] + (Math.random() - 0.5) * 0.005
+    lat: village.center[0] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.005),
+    lng: village.center[1] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.005)
   });
-  const [gpsCaptured, setGpsCaptured] = useState(true);
+  const [gpsCaptured, setGpsCaptured] = useState(!storageService.isLive());
 
   // Voice-to-Text & Language Identification State
   const [isListening, setIsListening] = useState(false);
@@ -479,6 +479,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
           setGpsCaptured(true);
         },
         () => {
+          if (storageService.isLive()) { window.alert("GPS unavailable. Verify the landmark before submitting."); return; }
           // Fallback to village center
           setGpsLocation({
             lat: village.center[0] + 0.001,
@@ -490,7 +491,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !description.trim()) return;
 
@@ -508,8 +509,8 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
 
     const newComplaint: Complaint = {
       id: 'cmp_' + Date.now().toString().slice(-4),
-      citizenId: 'usr_citizen_01',
-      citizenName: 'Rameshwar Lal Gurjar',
+      citizenId: storageService.getAuthSession()?.user.id || 'usr_citizen_01',
+      citizenName: storageService.getAuthSession()?.user.name || 'Rameshwar Lal Gurjar',
       citizenPhone: '+91 97850 77889',
       villageId: village.id,
       villageName: village.name,
@@ -526,7 +527,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
         lng: gpsLocation.lng,
         landmark: landmark || `Ward 3, ${village.name}`
       },
-      imageUrl: imageUrl || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&auto=format&fit=crop&q=80',
+      imageUrl: storageService.isLive() ? (imageUrl.startsWith('data:') ? imageUrl : undefined) : imageUrl || 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?w=600&auto=format&fit=crop&q=80',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       aiOutput: {
@@ -541,12 +542,11 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
       }
     };
 
-    setTimeout(() => {
-      storageService.addComplaint(newComplaint);
-      setIsSubmitting(false);
+    try {
+      if (await storageService.addComplaint(newComplaint) === false) return;
       setSuccessSubmitted(newComplaint);
       onSubmitted(newComplaint);
-    }, 600);
+    } finally { setIsSubmitting(false); }
   };
 
   return (
@@ -608,7 +608,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
       ) : (
         <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-2xs space-y-5">
           {/* Fast Demo Sample Selector */}
-          <div className="space-y-2">
+          <div hidden={storageService.isLive()} className="space-y-2">
             <span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Fast Demo: Click a pre-configured grievance case:
             </span>
@@ -932,7 +932,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
                     </button>
                   </div>
 
-                  <div className="text-center pt-1 border-t border-slate-200/60">
+                  <div hidden={storageService.isLive()} className="text-center pt-1 border-t border-slate-200/60">
                     <button
                       type="button"
                       onClick={() => handleSelectSample(SAMPLE_DEMO_PHOTOS[0])}
@@ -948,7 +948,7 @@ export const SubmitComplaint: React.FC<SubmitComplaintProps> = ({ village, onSub
             {/* GPS capture */}
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-800">
-                PostGIS GPS Coordinates
+                {gpsCaptured ? "PostGIS GPS Coordinates" : "Village center (approximate)"}
               </label>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
                 <div className="flex items-center justify-between">

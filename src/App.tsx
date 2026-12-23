@@ -55,16 +55,27 @@ export function AppContent() {
   });
   const [selectedComplaintForMap, setSelectedComplaintForMap] = useState<Complaint | null>(null);
 
+  const [restoring, setRestoring] = useState(storageService.restoring);
+  const [, rerender] = useState(0);
   // Keep state synced across windows / storage events
   useEffect(() => {
     const handleStorageChange = () => {
       const session = storageService.getAuthSession();
-      if (session) {
-        setAuthSession(session);
-        setCurrentRole(session.role);
+      setRestoring(storageService.restoring);
+      rerender(n => n + 1);
+      setAuthSession(session);
+      if (!session) setSelectedComplaintForMap(null);
+      if (session && storageService.isLive()) {
+        const villages = storageService.getVillages();
+        setSelectedVillage(old => villages.find(v => v.id === old.id) || villages.find(v => v.id === session.user.villageId) || villages[0]);
+        if (storageService.restoring) {
+          setCurrentRole(session.role);
+          setActiveTab(['survey', 'citizen'].includes(session.role) ? 'home' : 'dashboard');
+        }
       }
     };
     window.addEventListener('gramverse-storage-change', handleStorageChange);
+    void storageService.restore();
     return () => window.removeEventListener('gramverse-storage-change', handleStorageChange);
   }, []);
 
@@ -84,11 +95,13 @@ export function AppContent() {
   };
 
   const handleLogout = () => {
+    setSelectedComplaintForMap(null);
     storageService.clearAuthSession();
     setAuthSession(null);
   };
 
   const handleRoleChange = (newRole: UserRole) => {
+    if (storageService.isLive()) return;
     setCurrentRole(newRole);
     storageService.setCurrentRole(newRole);
     // Switch session role smoothly
@@ -120,6 +133,8 @@ export function AppContent() {
     }
   };
 
+  if (restoring) return <main className="p-8">Restoring session…</main>;
+  if (!authSession && storageService.stale) return <main className="p-8">Server unavailable. <button onClick={() => location.reload()}>Retry</button> · <button onClick={handleLogout}>Sign out</button></main>;
   // If not authenticated, render Login Screen
   if (!authSession || !authSession.isAuthenticated) {
     return (
@@ -245,6 +260,8 @@ export function AppContent() {
         onLogout={handleLogout}
       />
 
+      {storageService.stale && <div role="status" className="bg-amber-100 text-center text-xs p-1">Connection interrupted. Showing the last confirmed records.</div>}
+      {authSession.role === 'admin' && currentRole !== 'admin' && <button className="text-xs text-emerald-800 p-1" onClick={() => { setCurrentRole('admin'); setActiveTab('dashboard'); }}>Back to district dashboard</button>}
       {/* Main Layout Area - Widened to 1600px with min-w-0 to prevent flex overflow */}
       <div className="flex-1 flex max-w-[1600px] w-full mx-auto">
         <Sidebar

@@ -59,7 +59,7 @@ export function generateDistrictReportPDF(
     minute: '2-digit'
   });
   doc.text(
-    `District: Sehore (MP) | Block: Ashta | Generated: ${reportDate} | Ref: GV-DIST-2026-MP`,
+    `District: ${villages[0].district} | Block: ${[...new Set(villages.map(v => v.block))].join(", ")} | Generated: ${reportDate} | Ref: GV-DIST-2026-MP`,
     margin,
     33
   );
@@ -80,7 +80,7 @@ export function generateDistrictReportPDF(
   const summaryCards = [
     { label: 'RURAL POPULATION', value: metrics.totalPopulation.toLocaleString(), sub: `${villages.length} Panchayats` },
     { label: 'TOTAL HOUSEHOLDS', value: metrics.totalHouseholds.toLocaleString(), sub: 'PWA Verified' },
-    { label: 'BUDGET UTILIZATION', value: `INR ${metrics.totalSpent.toFixed(1)}L / ${metrics.totalBudget.toFixed(1)}L`, sub: `${((metrics.totalSpent / metrics.totalBudget) * 100).toFixed(0)}% Disbursed` },
+    { label: 'BUDGET UTILIZATION', value: `INR ${metrics.totalSpent.toFixed(1)}L / ${metrics.totalBudget.toFixed(1)}L`, sub: !metrics.totalBudget ? "Allocation unavailable" : `${((metrics.totalSpent / metrics.totalBudget) * 100).toFixed(0)}% Disbursed` },
     { label: 'DISTRICT DEV INDEX', value: `${metrics.avgDevScore} / 100`, sub: 'Grade A+ Composite' }
   ];
 

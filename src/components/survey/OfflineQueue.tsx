@@ -87,11 +87,11 @@ export const OfflineQueue: React.FC<OfflineQueueProps> = ({ onSyncComplete }) =>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
-              Successfully synchronized <strong>{syncSummary.count} survey records</strong>!
+              Confirmed <strong>{syncSummary.count} survey records</strong>. {pendingCount} pending.
             </span>
           </div>
           <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">
-            {syncSummary.backendSynced ? 'FastAPI & PostGIS Synced' : 'Local Master Synced'}
+            {syncSummary.backendSynced ? 'Server confirmed' : storageService.isLive() ? 'Awaiting confirmation' : 'Local demo'}
           </span>
         </div>
       )}

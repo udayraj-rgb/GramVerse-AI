@@ -34,6 +34,7 @@ export interface Village {
   district: string;
   state: string;
   population: number;
+  literacyRate?: number;
   totalHouseholds: number;
   waterCoveragePct: number;
   electricityCoveragePct: number;

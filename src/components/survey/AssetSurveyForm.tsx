@@ -18,13 +18,26 @@ export const AssetSurveyForm: React.FC<AssetSurveyFormProps> = ({ village, onSuc
   const [landmark, setLandmark] = useState('');
   const [submittedStatus, setSubmittedStatus] = useState<string | null>(null);
 
-  const [gpsLocation] = useState<{ lat: number; lng: number }>({
-    lat: village.center[0] + (Math.random() - 0.5) * 0.003,
-    lng: village.center[1] + (Math.random() - 0.5) * 0.003
+  const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number }>({
+    lat: village.center[0] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.003),
+    lng: village.center[1] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.003)
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [hasFix, setHasFix] = useState(false);
+  React.useEffect(() => {
+    if (!storageService.isLive() || !navigator.geolocation) return;
+    let active = true;
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (!active) return;
+      setGpsLocation({lat: coords.latitude, lng: coords.longitude});
+      setHasFix(true);
+    }, () => setHasFix(false), {enableHighAccuracy: true, timeout: 10000});
+    return () => { active = false; };
+  }, [village.id]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittedStatus) return;
     if (!name.trim()) return;
 
     const assetPayload: InfrastructureAsset = {
@@ -44,7 +57,19 @@ export const AssetSurveyForm: React.FC<AssetSurveyFormProps> = ({ village, onSuc
       beneficiariesCount
     };
 
-    if (isOnline) {
+    if (storageService.isLive()) {
+      try {
+        const record = storageService.addToOfflineQueue({ type: "infrastructure", payload: assetPayload });
+        setSubmittedStatus('Saved on this device. Waiting for confirmation…');
+        if (isOnline) await storageService.syncOfflineQueue();
+        setSubmittedStatus(storageService.getOfflineQueue().some(item => item.id === record.id)
+          ? 'Pending upload. This device will retry automatically.' : 'Survey confirmed by server.');
+      } catch {
+        setSubmittedStatus(null);
+        window.alert('Unable to confirm local storage. Check the queue before retrying.');
+        return;
+      }
+    } else if (isOnline) {
       storageService.addInfrastructure(assetPayload);
       setSubmittedStatus('Civic asset geotagged and registered in PostGIS layer!');
     } else {
@@ -151,7 +176,7 @@ export const AssetSurveyForm: React.FC<AssetSurveyFormProps> = ({ village, onSuc
       <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
         <div className="flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-sky-600" />
-          <span>GPS Geotag: {gpsLocation.lat.toFixed(5)}° N, {gpsLocation.lng.toFixed(5)}° E</span>
+          <span>{storageService.isLive() && !hasFix ? 'Village center (approximate):' : 'GPS Geotag:'} {gpsLocation.lat.toFixed(5)}° N, {gpsLocation.lng.toFixed(5)}° E</span>
         </div>
         <span className="text-sky-700 font-bold">Auto-Linked to PostGIS</span>
       </div>

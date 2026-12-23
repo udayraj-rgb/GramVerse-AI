@@ -292,7 +292,7 @@ export class AiService {
 
       // Ration card check
       if (crit.requiredRationCard && household.rationCardType) {
-        if (crit.requiredRationCard.includes(household.rationCardType)) {
+        if (household.rationCardType !== 'None' && crit.requiredRationCard.includes(household.rationCardType)) {
           reasons.push(`Holds ${household.rationCardType} ration card under NFSA`);
         } else {
           missing.push(`Requires ${crit.requiredRationCard.join(' or ')} card (Current: ${household.rationCardType})`);

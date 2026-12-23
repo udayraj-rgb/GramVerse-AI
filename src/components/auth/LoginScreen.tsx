@@ -43,6 +43,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const { language, setLanguage, languageOptions, t } = useLanguage();
   const villages = storageService.getVillages();
 
+  const [live, setLive] = useState(true);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
   // 1. Admin Form State
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
@@ -89,10 +93,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   // Form submission handler
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
+    if (live) {
+      setBusy(true);
+      try {
+        onLoginSuccess(await storageService.signIn(email, password, activeRole));
+      } catch {
+        setErrorMessage('Could not sign in. Check your portal, account details and connection.');
+      } finally { setBusy(false); }
+      return;
+    }
     try {
       if (activeRole === 'admin') {
         if (!adminEmail.trim()) {
@@ -336,6 +349,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           )}
 
           <form onSubmit={handleLogin} className="space-y-3.5">
+            <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+              {['Live account', 'Local demo'].map((label, i) => <button key={label} type="button" disabled={busy}
+                className={'flex-1 rounded-lg p-2 ' + (live === (i === 0) ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600')}
+                onClick={() => { setLive(i === 0); setErrorMessage(null); setPassword(''); }}>{label}</button>)}
+            </div>
+            {live ? <div className="space-y-3 text-xs font-semibold">
+              <label className="block">Account email<input className="mt-1 w-full rounded-xl border p-3" required type="email" autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
+              <label className="block">Password<input className="mt-1 w-full rounded-xl border p-3" required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+            </div> : <>
             {/* 1. ADMIN FORM */}
             {activeRole === 'admin' && (
               <div className="space-y-3">
@@ -632,10 +654,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               </div>
             )}
 
+            </>}
             {/* Action Submit Button */}
             <div className="pt-1">
               <button
-                type="submit"
+                type="submit" disabled={busy}
                 className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs text-white shadow-md transition flex items-center justify-center gap-2 cursor-pointer ${
                   activeRole === 'admin'
                     ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200'

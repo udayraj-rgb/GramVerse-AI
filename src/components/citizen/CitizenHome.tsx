@@ -33,6 +33,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({ village, onNavigateTab
 
   // Helper to identify Gram Panchayat development projects vs individual citizen grievances
   const isGramPanchayatDevelopment = (c: Complaint): boolean => {
+    if (storageService.isLive()) return c.citizenId.startsWith('panch_');
     return (
       c.id.startsWith('prop_') ||
       c.citizenId?.startsWith('panch_') ||

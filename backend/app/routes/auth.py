@@ -70,11 +70,9 @@ async def sync_user_profile(
         current_user.name = payload.name
     if payload.phone:
         current_user.phone = payload.phone
-    if payload.village_id is not None:
-        current_user.village_id = payload.village_id
-    if payload.requested_role and payload.requested_role in ["citizen", "survey", "panchayat", "admin"]:
-        # In development, allow setting requested role
-        current_user.role = payload.requested_role
+    if payload.village_id is not None or payload.requested_role:
+        from fastapi import HTTPException
+        raise HTTPException(403, "Assignments are managed by administrators.")
 
     await db.commit()
     await db.refresh(current_user)

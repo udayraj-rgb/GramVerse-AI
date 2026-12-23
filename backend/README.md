@@ -10,7 +10,7 @@ The backend acts as the central orchestration hub connecting frontend client app
 
 - **FastAPI (Asynchronous REST API)**: Asynchronous non-blocking endpoints with Pydantic v2 data validation.
 - **SQLAlchemy 2.0 (Async Engine)**: Async ORM with dual-mode spatial support (PostGIS `Geometry('POINT', 4326)` for PostgreSQL production; transparent fallback for local test runners).
-- **Firebase Authentication & RBAC**: Real-time token decoding with 4 role tiers (`admin`, `panchayat`, `citizen`, `survey`) and instant development bypass tokens.
+- **Firebase Authentication & RBAC**: Real-time token decoding with 4 role tiers (`admin`, `panchayat`, `citizen`, `survey`) and server-issued portal sessions.
 - **Idempotent Offline Sync**: Client-generated UUID tracking for intermittent rural connectivity.
 - **RFC 7946 GeoJSON**: Native Leaflet / OpenLayers format for infrastructure assets and complaint points.
 - **AI Gateway & Rule Engines**: Integrated welfare scheme rule engine (PMAY-G, PM-KISAN, JJM, etc.), complaint NLP/CV routing, GPDP priority optimizer, and GramBot RAG chatbot service.
@@ -117,33 +117,20 @@ uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 All protected endpoints require an `Authorization: Bearer <token>` header.
 
-### Production Tokens
-Firebase ID tokens issued via the frontend Firebase SDK are verified cryptographically via Firebase Admin SDK.
+### Portal sessions
 
-### Development Bypass Tokens
-To facilitate rapid frontend and API development without active Firebase credentials:
-- `dev-admin-token` -> Role: `admin` (Full access)
-- `dev-panchayat-token` -> Role: `panchayat` (Panchayat official operations)
-- `dev-citizen-token` -> Role: `citizen` (Grievances and household views)
-- `dev-survey-token` -> Role: `survey` (Offline survey uploads)
+See [live accounts and testing](../docs/PORTAL.md) for setup. The React client uses
+`/api/v1/portal` and account-scoped bearer sessions. Firebase integration clients
+use a separate authentication path. The old development tokens only work in the
+isolated backend test environment. Never configure a running server with `ENV=test`.
 
----
+### Integration API
 
-## 📡 Key API Endpoints Overview
-
-| Method | Endpoint | Description | Required Role |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/health` | System and Database Health Probe | Public |
-| `POST` | `/api/v1/auth/sync` | Sync Firebase User to Local DB | Authenticated |
-| `GET` | `/api/v1/villages` | List Gram Panchayats with KPIs | Public |
-| `POST` | `/api/v1/surveys/sync` | Batch Offline Survey Ingestion | `survey`, `panchayat`, `admin` |
-| `GET` | `/api/v1/infrastructure/geojson` | GeoJSON FeatureCollection for Leaflet | Public |
-| `POST` | `/api/v1/complaints` | Submit Complaint with CV Image Upload | `citizen`, `panchayat`, `admin` |
-| `GET` | `/api/v1/ai/schemes/evaluate/{id}` | Evaluate Welfare Scheme Eligibility | Authenticated |
-| `POST` | `/api/v1/ai/priorities/simulate` | GPDP Priority Budget Simulation | `panchayat`, `admin` |
-| `POST` | `/api/v1/ai/rag/query` | GramBot Scheme Query with Citations | Public |
-| `GET` | `/api/v1/dashboard/village/{id}` | Aggregated Dashboard KPIs (Cached) | Authenticated |
-| `GET` | `/api/v1/reports/gpdp/{id}/download` | Generate Downloadable GPDP PDF | Authenticated |
+The legacy household, complaint, infrastructure, GIS, dashboard, AI, report,
+survey and upload routes require the signed Firebase `all_villages: true` claim
+in addition to route-specific permissions. Reserve this claim for trusted
+cross-village integrations. Profile sync cannot set village or role.
+Village listings and the health probe remain public. See `/docs` for the API schema.
 
 ---
 
@@ -155,7 +142,7 @@ The repository contains an exhaustive test suite covering all routers, database 
 pytest -v
 ```
 
-**Results:** `49 passed in 6.15s (100% pass rate)`.
+Tests use a temporary SQLite database.
 
 ---
 

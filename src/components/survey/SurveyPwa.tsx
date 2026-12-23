@@ -48,7 +48,7 @@ export const SurveyPwa: React.FC<SurveyPwaProps> = ({ village, onVillageChange }
               Gram Mitra Field Data Collection
             </h2>
             <p className="text-xs text-amber-100/80 mt-1">
-              Field Officer: <strong>{authSession?.user?.name || 'Pooja Verma'}</strong> • Emp ID: <strong>{authSession?.user?.employeeId || 'SURV-MP-8821'}</strong> • GPS Geotagging Active
+              Field Officer: <strong>{authSession?.user?.name || 'Pooja Verma'}</strong> • Emp ID: <strong>{authSession?.user?.employeeId || authSession?.user?.id || 'SURV-MP-8821'}</strong> • {storageService.isLive() ? "Verify survey coordinates" : "GPS Geotagging Active"}
             </p>
           </div>
         </div>

@@ -3,7 +3,13 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Complaint, InfrastructureAsset, Village } from '../../types';
 import { Layers, MapPin, AlertCircle, Search, Filter, Globe2 } from 'lucide-react';
-import { apiService } from '../../services/apiService';
+import { storageService } from '../../services/storageService';
+
+function escapePopup(value: unknown) {
+  const node = document.createElement('span');
+  node.textContent = String(value);
+  return node.innerHTML;
+}
 
 // Fix leaflet default icon assets if standard markers are ever created
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -67,7 +73,7 @@ export const VillageMap: React.FC<VillageMapProps> = ({
     showResolved: false
   });
 
-  const [isBackendConnected, setIsBackendConnected] = useState(false);
+
   const [proximityMode, setProximityMode] = useState(false);
   const [proximityRadius, setProximityRadius] = useState<number>(1000);
   const [, setNearbyResults] = useState<{ count: number; center: [number, number] } | null>(null);
@@ -95,18 +101,7 @@ export const VillageMap: React.FC<VillageMapProps> = ({
     }
   }, [initialBlock]);
 
-  // Check backend PostGIS health on mount
-  useEffect(() => {
-    let mounted = true;
-    apiService.checkHealth().then(health => {
-      if (mounted) {
-        setIsBackendConnected(!!(health && health.status === 'healthy'));
-      }
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const liveMap = storageService.isLive();
 
   // Filter villages by block
   const blockVillages = selectedBlock === 'all'
@@ -258,8 +253,9 @@ export const VillageMap: React.FC<VillageMapProps> = ({
     }).addTo(radiusLayer);
 
     try {
-      const geojson = await apiService.getNearbyAssets(lat, lng, proximityRadius);
-      const matchCount = geojson ? geojson.features.length : 0;
+      const matchCount = displayedInfrastructure.filter(a =>
+        L.latLng(lat, lng).distanceTo([a.location.lat, a.location.lng]) <= proximityRadius
+      ).length;
       setNearbyResults({ count: matchCount, center: [lat, lng] });
 
       centerMarker.bindPopup(`
@@ -270,7 +266,7 @@ export const VillageMap: React.FC<VillageMapProps> = ({
         </div>
       `).openPopup();
     } catch {
-      setNearbyResults({ count: 1, center: [lat, lng] });
+      setNearbyResults({ count: 0, center: [lat, lng] });
     }
   };
 
@@ -321,7 +317,7 @@ export const VillageMap: React.FC<VillageMapProps> = ({
     const radiusGroup = L.layerGroup().addTo(map);
     radiusLayerRef.current = radiusGroup;
 
-    map.on('click', handleMapClick);
+
     mapInstanceRef.current = map;
 
     // Trigger invalidateSize to prevent grey / blank canvas
@@ -348,6 +344,12 @@ export const VillageMap: React.FC<VillageMapProps> = ({
       }
     };
   }, []);
+
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    map?.on('click', handleMapClick);
+    return () => { map?.off('click', handleMapClick); };
+  }, [handleMapClick]);
 
   // Update Map Center and Boundaries when Block or Village Selection changes
   useEffect(() => {
@@ -388,7 +390,7 @@ export const VillageMap: React.FC<VillageMapProps> = ({
               transform: translate(-50%, -50%);
               pointer-events: none;
             ">
-              ${v.name} GP
+              ${escapePopup(v.name)} GP
             </div>
           `,
           iconSize: [0, 0]
@@ -438,23 +440,23 @@ export const VillageMap: React.FC<VillageMapProps> = ({
           zIndexOffset: isMajorCivic ? 700 : 200
         });
 
-        let tooltipText = `🔵 ${asset.type}: ${asset.name}`;
+        let tooltipText = `🔵 ${escapePopup(asset.type)}: ${escapePopup(asset.name)}`;
         let badgeText = `🔵 ${asset.type.toUpperCase()}`;
         let badgeColor = '#0284c7';
         let badgeBg = '#e0f2fe';
 
         if (isSchool) {
-          tooltipText = `🏫 School: ${asset.name}`;
+          tooltipText = `🏫 School: ${escapePopup(asset.name)}`;
           badgeText = '🏫 SCHOOL';
           badgeColor = '#6d28d9';
           badgeBg = '#ede9fe';
         } else if (isHealth) {
-          tooltipText = `🏥 Health Center: ${asset.name}`;
+          tooltipText = `🏥 Health Center: ${escapePopup(asset.name)}`;
           badgeText = '🏥 HEALTH CENTER';
           badgeColor = '#be123c';
           badgeBg = '#ffe4e6';
         } else if (isWater) {
-          tooltipText = `💧 Water Tank: ${asset.name}`;
+          tooltipText = `💧 Water Tank: ${escapePopup(asset.name)}`;
           badgeText = '💧 WATER TANK';
           badgeColor = '#0369a1';
           badgeBg = '#e0f2fe';
@@ -469,20 +471,20 @@ export const VillageMap: React.FC<VillageMapProps> = ({
           <div style="font-family: inherit; min-width: 230px; font-size: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
               <span style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 800; color: ${badgeColor}; background: ${badgeBg}; padding: 2px 7px; border-radius: 6px;">
-                ${badgeText}
+                ${escapePopup(badgeText)}
               </span>
               <span style="background: ${asset.condition === 'Good' ? '#dcfce7' : '#fee2e2'}; color: ${asset.condition === 'Good' ? '#15803d' : '#b91c1c'}; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700;">
-                ${asset.condition}
+                ${escapePopup(asset.condition)}
               </span>
             </div>
             <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-bottom: 2px;">
-              ${asset.name}
+              ${escapePopup(asset.name)}
             </div>
             <div style="font-size: 11px; color: #475569; margin-bottom: 4px;">
-              📍 ${asset.villageName} GP (${blockName} Block)
+              📍 ${escapePopup(asset.villageName)} GP (${escapePopup(blockName)} Block)
             </div>
             <div style="font-size: 11px; color: #64748b; margin-bottom: 6px;">
-              ${asset.location.description}
+              ${escapePopup(asset.location.description)}
             </div>
             <div style="display: flex; gap: 6px; font-size: 11px; border-top: 1px solid #f1f5f9; padding-top: 4px;">
               <span style="color: #334155;">Beneficiaries: <strong>${asset.beneficiariesCount}</strong></span>
@@ -513,8 +515,8 @@ export const VillageMap: React.FC<VillageMapProps> = ({
         // Hover tooltip for quick preview
         marker.bindTooltip(
           isCritical
-            ? `🔴 Critical Problem: ${cmp.title} (Score: ${cmp.priorityScore})`
-            : `🟠 Active Problem: ${cmp.title} (Score: ${cmp.priorityScore})`,
+            ? `🔴 Critical Problem: ${escapePopup(cmp.title)} (Score: ${cmp.priorityScore})`
+            : `🟠 Active Problem: ${escapePopup(cmp.title)} (Score: ${cmp.priorityScore})`,
           { direction: 'top', offset: [0, isCritical ? -36 : -30] }
         );
 
@@ -529,16 +531,16 @@ export const VillageMap: React.FC<VillageMapProps> = ({
               </span>
             </div>
             <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-bottom: 2px; line-height: 1.3;">
-              ${cmp.title}
+              ${escapePopup(cmp.title)}
             </div>
             <div style="font-size: 11px; font-weight: 600; color: #047857; margin-bottom: 3px;">
-              📍 ${cmp.villageName} GP (${blockName} Block)
+              📍 ${escapePopup(cmp.villageName)} GP (${escapePopup(blockName)} Block)
             </div>
             <div style="font-size: 11px; color: #475569; margin-bottom: 5px;">
-              ${cmp.location.landmark}
+              ${escapePopup(cmp.location.landmark)}
             </div>
             <div style="font-size: 11px; color: #334155; margin-bottom: 6px; line-height: 1.4; background: #f8fafc; padding: 5px 8px; border-radius: 6px; border: 1px solid #e2e8f0;">
-              ${cmp.description}
+              ${escapePopup(cmp.description)}
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; padding-top: 5px; font-size: 11px;">
               <span>Status: <strong style="color: ${cmp.status === 'Resolved' ? '#16a34a' : '#d97706'};">${cmp.status}</strong></span>
@@ -631,12 +633,12 @@ export const VillageMap: React.FC<VillageMapProps> = ({
 
           {/* PostGIS Connection Badge */}
           <div className={`px-2.5 py-1.5 rounded-xl shadow-md border backdrop-blur-md flex items-center gap-1.5 font-semibold text-xs ${
-            isBackendConnected 
+            liveMap
               ? 'bg-emerald-50/95 border-emerald-300 text-emerald-800' 
               : 'bg-amber-50/95 border-amber-300 text-amber-800'
           }`}>
-            <span className={`w-2 h-2 rounded-full ${isBackendConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-            <span className="hidden sm:inline">{isBackendConnected ? 'PostGIS Spatial API' : 'Local GIS Cache'}</span>
+            <span className={`w-2 h-2 rounded-full ${liveMap ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+            <span className="hidden sm:inline">{liveMap ? 'Village database' : 'Local GIS Cache'}</span>
           </div>
 
           {/* Radius Search Button */}

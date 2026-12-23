@@ -22,16 +22,16 @@ export const AiPredictionBadge: React.FC<AiPredictionBadgeProps> = ({
 
   const confidencePct = Math.round(aiOutput.confidence * 100);
 
-  const handleSaveOverride = (e: React.FormEvent) => {
+  const handleSaveOverride = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!overrideReason.trim()) return;
 
-    storageService.overrideComplaintCategory(
+    if (await storageService.overrideComplaintCategory(
       complaintId,
       selectedNewCategory,
       overrideReason,
       'Panchayat Secretary'
-    );
+    ) === false) return;
 
     setShowOverrideModal(false);
     if (onOverridden) onOverridden();

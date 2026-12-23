@@ -1,9 +1,12 @@
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends, HTTPException
+from app.core.security import bearer_scheme, verify_firebase_token
+from app.routes.portal import router as portal_router
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pathlib import Path
 
 from app.core.config import settings
 from app.database.session import check_db_connection, engine
@@ -37,7 +40,7 @@ async def lifespan(app: FastAPI):
             print(f"[{datetime.now().strftime('%H:%M:%S')}] Database tables verified and ready.")
             await seed_initial_data_if_empty()
     else:
-        print(f"[{datetime.now().strftime('%H:%M:%S')}] Warning: Could not connect to database at {settings.async_database_url}")
+        print(f"[{datetime.now().strftime('%H:%M:%S')}] Warning: Could not connect to database for the configured database")
     yield
 
 
@@ -59,20 +62,33 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Ensure upload directory exists before mounting static files
-os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads")
 
-# Mount API Routers
+async def integration_access(creds=Depends(bearer_scheme)):
+    """Unscoped integration endpoints require an explicit Firebase service claim."""
+    if settings.ENV == "test":
+        return
+    if not creds:
+        raise HTTPException(401, "Authentication required.")
+    claims = await verify_firebase_token(creds.credentials)
+    if claims.get("all_villages") is not True:
+        raise HTTPException(403, "Use the scoped portal endpoints.")
+
+
+@app.get("/uploads/{folder}/{filename}", dependencies=[Depends(integration_access)])
+async def integration_download(folder: str, filename: str):
+    root = Path(settings.UPLOAD_DIR).resolve()
+    path = (root / folder / filename).resolve()
+    if folder not in {"reports", "complaints"} or path.parent != root / folder or not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, headers={"Cache-Control": "private, no-store"})
+
+
+app.include_router(portal_router, prefix=settings.API_V1_STR)
 app.include_router(auth_router, prefix=settings.API_V1_STR)
 app.include_router(villages_router, prefix=settings.API_V1_STR)
-app.include_router(households_router, prefix=settings.API_V1_STR)
-app.include_router(surveys_router, prefix=settings.API_V1_STR)
-app.include_router(infrastructure_router, prefix=settings.API_V1_STR)
-app.include_router(complaints_router, prefix=settings.API_V1_STR)
-app.include_router(ai_router, prefix=settings.API_V1_STR)
-app.include_router(dashboard_router, prefix=settings.API_V1_STR)
-app.include_router(reports_router, prefix=settings.API_V1_STR)
+for router in (dashboard_router, households_router, surveys_router, infrastructure_router, complaints_router,
+               ai_router, reports_router):
+    app.include_router(router, prefix=settings.API_V1_STR, dependencies=[Depends(integration_access)])
 
 
 @app.get("/", tags=["Health"])

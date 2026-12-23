@@ -70,6 +70,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const totalSpent = villages.reduce((acc, v) => acc + v.budgetUtilizedLakhs, 0);
   const avgDevScore = (villages.reduce((acc, v) => acc + v.developmentIndex, 0) / villages.length).toFixed(1);
 
+  const leader = villages.reduce((a, b) => a.developmentIndex >= b.developmentIndex ? a : b);
+  const lowestWater = villages.reduce((a, b) => a.waterCoveragePct <= b.waterCoveragePct ? a : b);
+  const blocks = [...new Set(villages.map(v => v.block))];
+
   // Chart data
   const comparisonData = villages.map(v => ({
     name: v.name,
@@ -95,15 +99,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       totalHouseholds,
       totalBudget,
       totalSpent,
-      avgDevScore
+      avgDevScore: Number(avgDevScore)
     });
   };
 
   const handleExportPanchayatReport = () => {
     const targetVil = villages.find(v => v.id === selectedReportVillageId) || villages[0];
     const vilComplaints = complaints.filter(c => c.villageId === targetVil.id);
-    const vilInfra = infrastructure.filter(i => i.villageId === targetVil.id);
-    generatePanchayatReportPDF(targetVil, vilComplaints, vilInfra);
+    generatePanchayatReportPDF(targetVil, vilComplaints);
   };
 
   const exportVillagesCSV = () => {
@@ -171,7 +174,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <Building2 className="w-3.5 h-3.5" /> District & Block Administration Portal
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight">
-              Sehore District Overview (Ashta Block)
+              {activeVillage.district} District Overview ({blocks.join(", ")} Block)
             </h1>
             <p className="text-xs text-indigo-200 mt-1 max-w-xl">
               Multi-village monitoring, comparative infrastructure metrics, AI grievance trends and development rankings across Panchayats.
@@ -196,12 +199,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Aggregate Stat Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
-              title="Total Rural Population"
+              title={storageService.isLive() ? "Surveyed Population" : "Total Rural Population"}
               value={totalPopulation.toLocaleString()}
               subtitle={`Across ${villages.length} tracked Panchayats`}
               icon={<Users className="w-5 h-5 text-indigo-600" />}
               colorTheme="indigo"
-              trend={{ value: '12% verified by PWA', isPositive: true }}
+              trend={{ value: totalHouseholds + ' enrolled households', isPositive: true }}
             />
             <StatCard
               title="District Dev Index"
@@ -209,19 +212,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               subtitle="Composite infrastructure score"
               icon={<TrendingUp className="w-5 h-5 text-emerald-600" />}
               colorTheme="emerald"
-              trend={{ value: '+4.2 pts YoY', isPositive: true }}
+              trend={{ value: infrastructure.length + ' registered assets', isPositive: true }}
             />
             <StatCard
               title="Fund Utilization"
               value={`₹${totalSpent.toFixed(1)}L / ₹${totalBudget.toFixed(1)}L`}
-              subtitle={`${((totalSpent / totalBudget) * 100).toFixed(0)}% 15th FC Grants deployed`}
+              subtitle={!totalBudget ? "Allocation unavailable" : `${((totalSpent / totalBudget) * 100).toFixed(0)}% 15th FC Grants deployed`}
               icon={<FileSpreadsheet className="w-5 h-5 text-sky-600" />}
               colorTheme="sky"
             />
             <StatCard
               title="Active Grievances"
               value={complaints.filter(c => c.status !== 'Resolved').length}
-              subtitle={`${complaints.filter(c => c.status === 'Resolved').length} resolved this quarter`}
+              subtitle={`${complaints.filter(c => c.status === 'Resolved').length} resolved`}
               icon={<AlertCircle className="w-5 h-5 text-amber-600" />}
               colorTheme="amber"
             />
@@ -279,8 +282,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   onChange={e => setSelectedBlock(e.target.value)}
                   className="text-xs font-medium border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 outline-hidden"
                 >
-                  <option value="all">All Panchayats (Ashta Block, Sehore)</option>
-                  <option value="Ashta">Ashta Block</option>
+                  <option value="all">All Panchayats ({activeVillage.district})</option>
+                  {blocks.map(b => <option key={b} value={b}>{b} Block</option>)}
                 </select>
               </div>
             </div>
@@ -451,7 +454,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span>Water Infrastructure Gap</span>
               </div>
               <p className="text-xs text-sky-800 leading-relaxed">
-                <strong>Metwada GP</strong> reports lowest tap water coverage (62%). Recommended 15th FC Grants deployment for Jal Jeevan Mission pipeline extension.
+                <strong>{lowestWater.name} GP</strong> reports lowest tap water coverage ({lowestWater.waterCoveragePct}%). Recommended 15th FC Grants deployment for Jal Jeevan Mission pipeline extension.
               </p>
             </div>
 
@@ -461,7 +464,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span>Top Performing Panchayat</span>
               </div>
               <p className="text-xs text-emerald-800 leading-relaxed">
-                <strong>Amlaha GP</strong> leads Sehore District with 84.0 composite development score and 95% electricity reliability.
+                <strong>{leader.name} GP</strong> leads {leader.district} District with {leader.developmentIndex} composite development score and {leader.electricityCoveragePct}% electricity coverage.
               </p>
             </div>
 
@@ -471,7 +474,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span>Fund Deployment Velocity</span>
               </div>
               <p className="text-xs text-amber-800 leading-relaxed">
-                Total ₹77.3L deployed out of ₹86.0L allocated (89.8% utilization). On track for FY2025-26 central grant qualification.
+                {totalBudget ? `Total ₹${totalSpent.toFixed(1)}L deployed out of ₹${totalBudget.toFixed(1)}L allocated.` : "Allocation unavailable"}
               </p>
             </div>
           </div>

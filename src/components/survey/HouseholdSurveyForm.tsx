@@ -36,14 +36,27 @@ export const HouseholdSurveyForm: React.FC<HouseholdSurveyFormProps> = ({ villag
   const [isKisanRegistered, setIsKisanRegistered] = useState(true);
 
   const [gpsLocation, setGpsLocation] = useState<{ lat: number; lng: number }>({
-    lat: village.center[0] + (Math.random() - 0.5) * 0.004,
-    lng: village.center[1] + (Math.random() - 0.5) * 0.004
+    lat: village.center[0] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.004),
+    lng: village.center[1] + (storageService.isLive() ? 0 : (Math.random() - 0.5) * 0.004)
   });
 
   const [submittedStatus, setSubmittedStatus] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [hasFix, setHasFix] = useState(false);
+  React.useEffect(() => {
+    if (!storageService.isLive() || !navigator.geolocation) return;
+    let active = true;
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (!active) return;
+      setGpsLocation({lat: coords.latitude, lng: coords.longitude});
+      setHasFix(true);
+    }, () => setHasFix(false), {enableHighAccuracy: true, timeout: 10000});
+    return () => { active = false; };
+  }, [village.id]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittedStatus) return;
     if (!headName.trim() || aadhaarLastFour.length !== 4) return;
 
     // Evaluate matched schemes
@@ -80,7 +93,19 @@ export const HouseholdSurveyForm: React.FC<HouseholdSurveyFormProps> = ({ villag
       location: gpsLocation
     };
 
-    if (isOnline) {
+    if (storageService.isLive()) {
+      try {
+        const record = storageService.addToOfflineQueue({ type: "household", payload: householdPayload });
+        setSubmittedStatus('Saved on this device. Waiting for confirmation…');
+        if (isOnline) await storageService.syncOfflineQueue();
+        setSubmittedStatus(storageService.getOfflineQueue().some(item => item.id === record.id)
+          ? 'Pending upload. This device will retry automatically.' : 'Survey confirmed by server.');
+      } catch {
+        setSubmittedStatus(null);
+        window.alert('Unable to confirm local storage. Check the queue before retrying.');
+        return;
+      }
+    } else if (isOnline) {
       storageService.addHousehold(householdPayload);
       setSubmittedStatus('Household record saved directly to village registry!');
     } else {
@@ -292,7 +317,7 @@ export const HouseholdSurveyForm: React.FC<HouseholdSurveyFormProps> = ({ villag
       <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
         <div className="flex items-center gap-1.5">
           <MapPin className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Geo-Tagged: {gpsLocation.lat.toFixed(5)}° N, {gpsLocation.lng.toFixed(5)}° E</span>
+          <span>{storageService.isLive() && !hasFix ? 'Village center (approximate):' : 'GPS Geotag:'} {gpsLocation.lat.toFixed(5)}° N, {gpsLocation.lng.toFixed(5)}° E</span>
         </div>
         <span className="text-emerald-700 font-bold">Accuracy: ±3.2m</span>
       </div>

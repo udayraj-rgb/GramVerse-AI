@@ -45,6 +45,7 @@ export const TrackComplaints: React.FC<TrackComplaintsProps> = ({ village, onNav
 
   // Helper to determine if an item is a Gram Panchayat civic development project vs individual citizen grievance
   const isGramPanchayatDevelopment = (c: Complaint): boolean => {
+    if (storageService.isLive()) return c.citizenId.startsWith('panch_');
     return (
       c.id.startsWith('prop_') ||
       c.citizenId?.startsWith('panch_') ||
@@ -128,7 +129,7 @@ export const TrackComplaints: React.FC<TrackComplaintsProps> = ({ village, onNav
           <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-right self-start sm:self-auto shrink-0">
             <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider">Applicant Profile</div>
             <div className="text-xs font-bold text-slate-900">{currentCitizenName}</div>
-            <div className="text-[10px] text-slate-500 font-mono">Aadhaar: {currentAadhaar}</div>
+            <div className="text-[10px] text-slate-500 font-mono">{storageService.isLive() ? session?.user.email : "Aadhaar: " + currentAadhaar}</div>
           </div>
         </div>
 
