@@ -157,11 +157,11 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
         result = browserAnswer(village, query, history);
         if (hosted && navigator.onLine) {
           try {
-            const records = await storageService.villageAnswer(village.name, query, history, current.signal)
+            const records = await storageService.villageAnswer(village.name, query, turns, current.signal, progress)
               .catch(() => undefined);
             current.signal.throwIfAborted();
             if (records) result = records;
-            else if (!result.citations.length && !/complaint|grievance #|household list/i.test(query)) {
+            else if (!result.citations.length && !/complaint|grievance #|household list|#\d+|\bticket\b/i.test(query)) {
               result = await storageService.hostedChat(query, turns, current.signal, progress);
             } else if (records === undefined) {
               result = {...result, notice: 'Village server unavailable. Using browser records.'};

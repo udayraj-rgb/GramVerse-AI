@@ -67,6 +67,15 @@ def answer(view, message, history, schemes):
     def match(pattern):
         return re.search(pattern, q)
 
+    profile = view.get("demo_profile")
+    if profile and match(r"sar[ -]?pan[ch]+|sarpanch|सरपंच|ग्राम प्रधान|gram pradhan|village (?:head|chief)|head of (?:our |the )?(?:gram )?panchayat"):
+        leader = profile["sarpanch"]
+        text = (f"The GramVerse demo profile lists {leader} as sarpanch of {name}." if leader
+                else f"The GramVerse demo has no sarpanch listed for {name}.")
+        return delivery([kpi("Panchayat profile", text)])
+    if profile and match(r"\b(?:district|block|state|tehsil)\b|जिला|ज़िला|ब्लॉक"):
+        return delivery([kpi("Village profile", f"{name} · {profile['block']} block, "
+                             f"{profile['district']} district, {profile['state']}.")])
     if re.fullmatch(r"(hi|hey|hello|namaste|नमस्ते|हेलो|thanks|thank you)[!.? ]*", latest):
         return delivery([], "Namaste! I can help you find village services, survey figures or the status of a complaint.")
     if re.search(r"complaint|grievance|shikayat|शिकायत", latest) and re.search(

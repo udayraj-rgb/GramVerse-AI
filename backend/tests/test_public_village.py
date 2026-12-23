@@ -12,6 +12,11 @@ def test_public_village_answers():
 
         assert client.get("/api/village").json()["villages"] == 5
         assert ask("hello").status_code == 204
+        for question in ("who is our sarpanch?", "हमारे सरपंच कौन हैं?", "hamare sarpanch kaun hai"):
+            record = ask(question).json()
+            assert "Mahendra Patel" in record["answer"] and record["citations"]
+            assert "Mahendra" not in ask(question, "Amlaha").text
+        assert ask("hello", stream=True).status_code == 403
         assert ask("population", "unknown").status_code == 404
         assert ask("list households", role="admin").status_code == 422
         assert "restricted" in ask("Which households lack tap water?").json()["answer"]
@@ -24,3 +29,29 @@ def test_public_village_answers():
         assert "3 unresolved" in ask("How many complaints are pending?").json()["answer"]
         assert ask("Show complaint #1").status_code == 204
         assert "Needs Maintenance" in ask("Which road is in the worst condition?").json()["answer"]
+
+
+def test_hosted_conversation_uses_selected_village(monkeypatch):
+    from app.services import conversation
+    import json
+    calls = []
+
+    async def generate(payload):
+        calls.append(payload)
+        yield "A natural reply"
+
+    monkeypatch.setattr(conversation.settings, "GEMINI_API_KEY", "test-only")
+    monkeypatch.setattr(conversation, "generate", generate)
+    app = FastAPI()
+    app.include_router(router, prefix="/api/village")
+    with TestClient(app) as client:
+        for village in ("Kothri Kalan", "Amlaha"):
+            response = client.post("/api/village", headers={"Origin":"https://testserver"},
+                                   json=dict(village=village, message="Who is our sarpanch?", stream=True))
+            final = json.loads(response.text.splitlines()[-1])
+            assert final["answer"] == "A natural reply"
+            assert village in final["citations"][0]["sourceDoc"]
+        prompts = [data["systemInstruction"]["parts"][0]["text"] for data in calls]
+        assert "Mahendra Patel" in prompts[0] and "Mahendra Patel" not in prompts[1]
+        assert "surveyedHouseholds" in prompts[0]
+        assert "Rameshwar" not in prompts[0] and "@panchayat" not in prompts[0]

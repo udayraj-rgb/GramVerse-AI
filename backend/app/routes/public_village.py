@@ -2,13 +2,15 @@
 import asyncio
 import re
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.database.seed_data import seed_initial_data_if_empty
 from app.models import Base, Complaint, Household, Infrastructure, Village
+from app.services.conversation import Turn, respond
+from app.services.village_profile import demo_profile
 from app.services.portal import CONDITIONS, TYPES
 from app.services.scheme_engine import DEFAULT_SCHEMES
 from app.services.village_chat import answer, document
@@ -35,6 +37,8 @@ class Question(BaseModel):
     model_config = ConfigDict(extra="forbid")
     village: str = Field(min_length=1, max_length=100)
     message: str = Field(min_length=1, max_length=3000, pattern=r"\S")
+    stream: bool = False
+    turns: list[Turn] = Field(default_factory=list, max_length=16)
     history: list[str] = Field(default_factory=list, max_length=8)
 
 
@@ -47,7 +51,10 @@ async def health():
 
 
 @router.post("")
-async def public_answer(body: Question, response: Response):
+async def public_answer(body: Question, response: Response, request: Request):
+    if body.stream and request.headers.get("origin") != "https://" + request.headers.get("host", ""):
+        raise HTTPException(403, "Use the GramVerse site.")
+    history = [t.text for t in body.turns if t.sender == "user"] or body.history
     response.headers["Cache-Control"] = "no-store"
     factory = await records()
     async with factory() as db:
@@ -56,12 +63,11 @@ async def public_answer(body: Question, response: Response):
             raise HTTPException(404, "Unknown village")
         vid = str(v.id)
         q = body.message.lower().strip()
-        if body.history and re.search(r"^(and |what about|how about|और )|\b(it|those|them)\b", q):
-            q += " " + body.history[-1][:600].lower()
-        def result(doc):
-            return dict(engine="FastAPI · Demo records", answer=doc["excerpt"],
-                        citations=[dict(doc, sourceDoc=f"GramVerse demo / {v.name} / {doc['id']}")])
-
+        if history and re.search(r"^(and |what about|how about|और )|\b(it|those|them)\b", q):
+            q += " " + history[-1][:600].lower()
+        if re.search(r"#\d+|\bticket\b", body.message, re.I):
+            return Response(status_code=204)
+        specific = None
         if re.search(r"complaint|grievance|शिकायत|shikayat", q):
             if not re.search(r"how many|count|कितन|kitn|total", q):
                 return Response(status_code=204)
@@ -72,11 +78,11 @@ async def public_answer(body: Question, response: Response):
             elif re.search("resolved|closed", q):
                 query, label = query.where(Complaint.status == "resolved"), "resolved"
             count = await db.scalar(query)
-            return result(document("Register-" + vid, "Village complaint register",
-                                   f"{v.name} has {count} {label} complaints."))
-        if re.search(r"population|जनसंख्या|abaadi|abadi", q) and "survey" not in q:
-            return result(document("KPI-" + vid, "Village profile",
-                                   f"The baseline population of {v.name} is {v.population:,}."))
+            specific = document("Register-" + vid, "Village complaint register",
+                                f"{v.name} has {count} {label} complaints.")
+        elif re.search(r"population|जनसंख्या|abaadi|abadi", q) and "survey" not in q:
+            specific = document("KPI-" + vid, "Village profile",
+                                f"The baseline population of {v.name} is {v.population:,}.")
         h = Household
         fields = (h.water_tap_available, h.electricity_available, h.toilet_available)
         count, residents, water, electricity, toilets = (await db.execute(
@@ -93,11 +99,19 @@ async def public_answer(body: Question, response: Response):
                     session={"role":"citizen"}, households=[], complaints=[], notices=[],
                     infrastructure=assets, coverage=dict(drinkingWaterSource=water or 0,
                     hasElectricity=electricity or 0, hasSanitationToilet=toilets or 0))
-        local = answer(view, body.message, body.history, DEFAULT_SCHEMES)
-        if not local["citations"] and not re.search(
+        view["demo_profile"] = await demo_profile(db, v)
+        view["public_records"] = dict(surveyedHouseholds=count, surveyedResidents=residents,
+                                      householdsWithService=view["coverage"], assets=assets)
+        if specific:
+            local = dict(answer=specific["excerpt"], citations=[specific])
+        else:
+            local = answer(view, body.message, history, DEFAULT_SCHEMES)
+        if not body.stream and not local["citations"] and not re.search(
                 r"budget|बजट|households?|toilet|water|tap|sanitation|electricity|पानी|बिजली|पेयजल|सड़क|roads?|assets?|infrastructure|survey|village|गाँव", q):
             return Response(status_code=204)
         local["engine"] = "FastAPI · Demo records"
         for citation in local["citations"]:
-            citation["sourceDoc"] = "GramVerse demo / " + citation["sourceDoc"]
-        return local
+            citation["sourceDoc"] = f"GramVerse demo / {v.name} / {citation['id']}"
+    if body.stream:
+        return await respond(request, body, view, local)
+    return local

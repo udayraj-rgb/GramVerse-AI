@@ -120,14 +120,14 @@ class StorageService {
     return this.readChat(res, progress);
   }
 
-  async villageAnswer(village: string, message: string, history: string[], signal: AbortSignal) {
+  async villageAnswer(village: string, message: string, turns: unknown[], signal: AbortSignal, progress: (delta: string) => void) {
     const res = await fetch('/api/village', {
       method: 'POST', signal, headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({village, message, history: history.slice(-8)})
+      body: JSON.stringify({village, message, turns, stream:true})
     });
     if (res.status === 204) return null;
     if (!res.ok) throw new PortalError(res.status, 'Village records unavailable');
-    return res.json();
+    return this.readChat(res, progress);
   }
 
   async hostedChat(message: string, turns: unknown[], signal: AbortSignal, progress: (delta: string) => void) {

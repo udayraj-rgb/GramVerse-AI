@@ -1,6 +1,6 @@
 import type { Village } from '../types';
 import { storageService } from './storageService';
-import { MOCK_SCHEMES } from '../data/mockData';
+import { MOCK_SCHEMES, MOCK_USERS } from '../data/mockData';
 
 export function browserAnswer(village: Village, query: string, history: string[]) {
   let q = query.trim().toLowerCase();
@@ -24,7 +24,12 @@ export function browserAnswer(village: Village, query: string, history: string[]
   }
   const scheme = MOCK_SCHEMES.find(s => q.includes(s.shortCode.toLowerCase()) ||
     q.includes(s.name.split(' ')[0].toLowerCase()));
-  if (scheme) add(scheme.id, scheme.name, scheme.description + ' Documents: ' + scheme.documentsRequired.join(', '));
+  if (/sarpanch|सरपंच|ग्राम प्रधान|gram pradhan|village (head|chief)/.test(q)) {
+    const leader = MOCK_USERS.panchayat;
+    add(village.id, 'Panchayat profile', village.id === leader.villageId
+      ? 'The GramVerse demo lists ' + leader.name + ' as sarpanch of ' + village.name + '.'
+      : 'No sarpanch is listed for ' + village.name + ' in the demo.');
+  } else if (scheme) add(scheme.id, scheme.name, scheme.description + ' Documents: ' + scheme.documentsRequired.join(', '));
   else if (/complaint|grievance|#\d+/.test(q)) {
     const rows = complaints.filter(c => /pending|open|unresolved/.test(q) ? c.status !== 'Resolved'
       : /resolved/.test(q) ? c.status === 'Resolved' : true);

@@ -21,6 +21,7 @@ from app.services.portal import CONDITIONS, TYPES, STATUSES, snapshot, photo_byt
 from app.services.routing import predict
 from app.services.inference import inspect_photo
 from app.services.village_chat import answer
+from app.services.village_profile import demo_profile
 from app.services.conversation import Turn, respond
 from app.services.scheme_engine import DEFAULT_SCHEMES
 
@@ -269,6 +270,8 @@ async def chat(body: ChatRequest, request: Request, user=Depends(current_account
     await authorize(db, user, body.villageId, (*OFFICIALS, "citizen"))
     village = await db.get(Village, body.villageId)
     view = await snapshot(db, user, {village.id: village})
+    if db.info.get("demo"):
+        view["demo_profile"] = await demo_profile(db, village)
     rows = await db.execute(select(Scheme.code, Scheme.name, Scheme.description,
                                    Scheme.required_documents, Scheme.eligibility_rules))
     schemes = rows.mappings().all() or DEFAULT_SCHEMES

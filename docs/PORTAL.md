@@ -79,9 +79,12 @@ deployment, the hosted site uses the read-only FastAPI function at
 repository's five fictional village profiles and sample surveys. It never opens
 the developer database. It returns village statistics and public assets with
 source labels. Household names and complaint details are unavailable through this
-route. Personal complaint lookups and edits stay in the browser. General
-chat uses the public `/api/grambot` function. It sends the question and up to
-16 recent conversation messages to Gemini. Browser register answers stay local.
+route. Personal complaint lookups and edits stay in the browser. For streamed
+chat, FastAPI sends the question, up to 16 recent messages, the selected demo
+profile, public infrastructure and survey totals to Gemini. The designated
+seed profile supplies the demo sarpanch. Notice authors and users signing in
+as Panchayat do not establish who holds office. The public `/api/grambot`
+function is a fallback for general chat. Browser register answers stay local.
 The per-instance request limit is best effort. Set provider quotas before
 sharing the demo widely. Test with `node --test tests/grambot.test.mjs`.
 

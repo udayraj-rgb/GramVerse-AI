@@ -37,5 +37,6 @@ async def demo_factory():
 async def portal_db(creds=Depends(bearer_scheme)):
     factory = await demo_factory() if creds and creds.credentials.startswith("demo.") else AsyncSessionLocal
     async with factory() as db:
+        db.info["demo"] = factory is _demo_factory
         yield db
         await db.commit()

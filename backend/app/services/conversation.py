@@ -47,6 +47,19 @@ def payload(body, view, citations):
     facts = [redact(d["excerpt"][:800]) for d in citations if d["id"].startswith(SAFE)]
     system = SYSTEM.format(role=view["session"]["role"], village=village["name"],
                            facts=json.dumps(facts, ensure_ascii=False))
+    if view.get("demo_profile"):
+        context = {"profile": view["demo_profile"], "publicRecords": view.get("public_records", {})}
+        system += (
+            "\nThese are fictional GramVerse demo records. Identify officeholders explicitly as demo "
+            "entries, never as verified real-world officials. A null sarpanch means no name is recorded. "
+            "Never infer names from history or another village. Never mention null, JSON or field names. "
+            "Match English questions with English even when they contain local titles such as sarpanch. "
+            "For straightforward lookups give a single natural sentence. Say 'in the demo' once, "
+            "without extra disclaimers or unrelated suggestions. Answer the specific question first. "
+            "For general advice or questions about duties, explain naturally. Distinguish baseline "
+            "population from the surveyed sample. Do not mention unrelated figures or repeat a record "
+            "verbatim unless asked. No official contact details are available.\n"
+            + json.dumps(context, ensure_ascii=False))
     contents = []
     for turn in body.turns:
         role = "user" if turn.sender == "user" else "model"
