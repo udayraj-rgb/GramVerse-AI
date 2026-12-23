@@ -82,6 +82,23 @@ test('district overview, reports and local demo', async ({page}) => {
   await expect(page.locator('form').first()).toContainText('admin123');
 });
 
+test('GramBot greets offline and reconnects on the next message', async ({page}) => {
+  await page.route('**/portal/demo', route => route.abort());
+  await login(page, 'citizen');
+  await page.locator('aside').getByText(/GramBot/).click();
+  const input = page.getByPlaceholder(/Ask GramBot/);
+  await input.fill('hello');
+  await input.press('Enter');
+  await expect(page.getByText(/Hello! I’m GramBot/)).toBeVisible();
+  await page.unroute('**/portal/demo');
+  const chat = page.waitForRequest('**/portal/chat');
+  await input.fill('hello');
+  await input.press('Enter');
+  expect((await chat).postDataJSON().turns).toEqual([]);
+  await expect(page.getByText(/Namaste! I can help/)).toBeVisible();
+  await expect(page.getByText('No matching browser records.')).toHaveCount(0);
+});
+
 test('mobile citizen access and browser-only fallback', async ({page}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('**/portal/demo', route => route.abort());
@@ -133,9 +150,15 @@ test('chat history survives reload, supports deletion and prepares a draft', asy
 
 if (process.env.GRAMBOT_LIVE_TEST === '1') {
   test('live Gemini remembers a synthetic question', async ({page}) => {
+    await page.route('**/portal/demo', route => route.abort());
     await login(page, 'citizen');
+    await page.unroute('**/portal/demo');
     await page.locator('aside').getByText(/GramBot/).click();
     const input = page.getByPlaceholder(/Ask GramBot/);
+    await input.fill('hello');
+    await input.press('Enter');
+    await expect(page.getByText('Gemini', {exact:true})).toHaveCount(1, {timeout:45000});
+    await page.getByTitle('New chat').click();
     await input.fill('My imaginary pet is called Mango. Reply only with OK.');
     await input.press('Enter');
     await expect(page.getByText('Gemini', {exact:true})).toHaveCount(1, {timeout:45000});

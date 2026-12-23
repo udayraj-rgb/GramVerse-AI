@@ -3,7 +3,14 @@ import { storageService } from './storageService';
 import { MOCK_SCHEMES } from '../data/mockData';
 
 export function browserAnswer(village: Village, query: string, history: string[]) {
-  let q = query.toLowerCase();
+  let q = query.trim().toLowerCase();
+  const local = (answer: string) => ({engine: 'Offline', citations: [], answer});
+  if (/^(hi+|hey+|hello+|namaste|नमस्ते|हेलो|हैलो)[!?.\s]*$/.test(q)) {
+    return local(/[\u0900-\u097f]/.test(q)
+      ? 'नमस्ते! मैं ग्रामबॉट हूँ। आप मुझसे गाँव की सड़कों, पानी या योजनाओं के बारे में पूछ सकते हैं।'
+      : "Hello! I’m GramBot. How can I help? I can check village roads, water supply and schemes while offline.");
+  }
+  if (/^(thanks|thank you|धन्यवाद)[!?.\s]*$/.test(q)) return local("You’re welcome!");
   if (/^(and |what about|how about)|\b(it|those|them)\b/.test(q)) q += ' ' + (history[history.length-1] || '').toLowerCase();
   const session = storageService.getAuthSession();
   const official = ['admin', 'panchayat'].includes(session?.role || '');
@@ -38,5 +45,6 @@ export function browserAnswer(village: Village, query: string, history: string[]
   } else if (/budget|grant/.test(q)) {
     add(village.id, 'Budget', `₹${village.budgetUtilizedLakhs} lakh used out of ₹${village.budgetAllocatedLakhs} lakh.`);
   }
-  return {engine: 'Browser records', citations, answer: citations.map(c => c.excerpt).join('\n') || 'No matching browser records.'};
+  if (!citations.length) return local("I can’t answer that from the records on this device. Try asking about water supply, roads or village schemes.");
+  return {engine: 'Browser records', citations, answer: citations.map(c => c.excerpt).join('\n')};
 }

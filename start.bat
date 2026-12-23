@@ -38,7 +38,8 @@ echo [1/3] Starting FastAPI Backend on http://localhost:8000 ...
 start "GramVerse AI - Backend Server" cmd /k "cd /d "%~dp0backend" && venv\Scripts\uvicorn.exe app.main:app --reload --host 0.0.0.0 --port 8000"
 
 echo [INFO] Waiting for Backend ^& Database initialization...
-timeout /t 3 /nobreak >nul
+powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { try { Invoke-WebRequest -UseBasicParsing -Uri http://127.0.0.1:8000/health -TimeoutSec 2 | Out-Null; exit 0 } catch { Start-Sleep -Seconds 1 } }; exit 1"
+if errorlevel 1 echo [WARNING] Backend unavailable. Check the backend window. GramBot will retry when you send a message.
 
 echo [2/3] Starting Frontend Dev Server on http://localhost:3000 ...
 start "GramVerse AI - Frontend UI" cmd /k "cd /d "%~dp0" && npm run dev"

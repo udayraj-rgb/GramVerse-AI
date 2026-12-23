@@ -43,6 +43,8 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
   const [speaking, setSpeaking] = useState('');
   const recognition = useRef<any>(null);
   const controller = useRef<AbortController | null>(null);
+  const [connection, setConnection] = useState<{token: string; villageId: string}>();
+  const connected = storageService.isLive() || !!connection;
   const bottom = useRef<HTMLDivElement>(null);
   const [voiceError, setVoiceError] = useState('');
   const [lang, setLang] = useState('en-IN');
@@ -115,24 +117,32 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
     setInputText('');
     setIsTyping(true);
     setVoiceError('');
-    const turns = messages.slice(1).filter(m => !m.private && !m.notice).slice(-16)
+    // Keep older browser-only exchanges on-device when reconnecting.
+    const turns = messages.slice(1).filter((m, i, all) => !m.private && !m.notice &&
+      m.engine !== 'Browser records' && all[i + 1]?.engine !== 'Browser records').slice(-16)
       .map(m => ({sender:m.sender, text:m.text.slice(0, 6000)}));
     let partial = '';
     try {
-      const result = storageService.isLive()
-        ? await storageService.streamChat({villageId:village.id, message:query, turns, stream:true}, current.signal, delta => {
+      const live = storageService.isLive();
+      const link = live ? undefined : connection ?? await storageService.connectChat(village, current.signal).catch(() => undefined);
+      current.signal.throwIfAborted();
+      if (link) setConnection(link);
+      const result = live || link
+        ? await storageService.streamChat({villageId:link?.villageId ?? village.id, message:query, turns, stream:true}, current.signal, delta => {
           partial += delta;
           if (!current.signal.aborted) setMessages([...initial, {...bot, text:partial, engine:'Gemini'}]);
-        })
+        }, link?.token)
         : browserAnswer(village, query, turns.filter(t => t.sender === 'user').map(t => t.text));
       if (current.signal.aborted) return;
-      const complete = [...messages, {...userMsg, private:result.private}, {...bot, text:result.answer,
-        citations:result.citations, engine:result.engine, private:result.private, notice:result.notice}];
+      const localOnly = result.private || (!live && !link);
+      const complete = [...messages, {...userMsg, private:localOnly}, {...bot, text:result.answer,
+        citations:result.citations, engine:result.engine, private:localOnly, notice:result.notice}];
       setActive(id);
       setMessages(complete);
       save([{id, messages:complete}, ...threads.filter(t => t.id !== id)].slice(0,30));
     } catch {
       if (controller.current !== current) return;
+      setConnection(undefined);
       setMessages(messages);
       setInputText(query);
       setVoiceError(current.signal.aborted ? 'Reply stopped. Your question is ready to edit.' : 'Connection interrupted. Please try again.');
@@ -167,7 +177,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
             <div className="flex items-center gap-2">
               <h3 className="font-bold text-sm tracking-wide">GramBot AI</h3>
               <span className="text-[10px] font-semibold bg-emerald-500/30 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-400/30">
-                {storageService.isLive() ? "Village search" : "Local search"}
+                {connected ? "Server records" : "Browser demo"}
               </span>
             </div>
             <p className="text-[11px] text-emerald-100/80">
@@ -311,7 +321,7 @@ export const GramBotChat = ({ village, onDraft }: { village: Village; onDraft?: 
       )}
 
       <div className="text-[10px] text-slate-500 px-3 pt-1">
-        {storageService.isLive() ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'Browser demo · Start the backend and sign in again for Gemini.'}
+        {connected ? 'Gemini may process questions and recent chat. Avoid personal details.' : 'GramBot retries the server with each message. Start the backend for Gemini. Avoid personal details.'}
       </div>
       {/* Input bar */}
       <form

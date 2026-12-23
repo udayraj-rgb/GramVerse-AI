@@ -79,12 +79,26 @@ class StorageService {
 
   isLive() { return !!this.live; }
 
+  private async previewData(session: AuthSession, signal?: AbortSignal) {
+    const { token } = await (await request('/demo', '', 'POST', {
+      role: session.role, name: session.user.name, village: session.user.villageName || MOCK_VILLAGES[0].name
+    }, signal)).json();
+    const snapshot: Snapshot = await (await request('/snapshot', token, 'GET', undefined, signal)).json();
+    return { token: token as string, snapshot };
+  }
+
+  // A chat connection must not replace local complaints, surveys or the selected village.
+  async connectChat(village: Village, signal: AbortSignal) {
+    const session = this.getAuthSession();
+    if (!session || !navigator.onLine) return;
+    const { token, snapshot } = await this.previewData(session, AbortSignal.any([signal, AbortSignal.timeout(6000)]));
+    const match = snapshot.villages.find(v => v.name === village.name);
+    if (match) return {token, villageId: match.id};
+  }
+
   private async startPreview(session: AuthSession) {
     try {
-      const { token } = await portal('/demo', '', 'POST', {
-        role: session.role, name: session.user.name, village: session.user.villageName || MOCK_VILLAGES[0].name
-      });
-      const snapshot: Snapshot = await portal('/snapshot', token);
+      const {token, snapshot} = await this.previewData(session);
       sessionStorage.setItem('gramverse.preview', token);
       localStorage.removeItem(STORAGE_KEYS.AUTH_SESSION);
       this.token = token;
@@ -101,8 +115,8 @@ class StorageService {
     }
   }
 
-  async streamChat(body: unknown, signal: AbortSignal, progress: (delta: string) => void) {
-    const res = await request('/chat', this.token, 'POST', body, signal);
+  async streamChat(body: unknown, signal: AbortSignal, progress: (delta: string) => void, token = this.token) {
+    const res = await request('/chat', token, 'POST', body, signal);
     if (!res.body) throw new Error('No chat stream');
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let pending = '';
